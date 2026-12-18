@@ -170,6 +170,37 @@
     </div>
     {% endif %}
 
+    <!-- ===== Export all tables → CSV → one ZIP ===== -->
+    <div class="row g-4 align-items-stretch mb-2">
+        <div class="col-12">
+            <h2 class="h5 fw-bold text-info mb-1"><i class="bi bi-filetype-csv me-1"></i>Export All Tables (CSV ZIP)</h2>
+            <p class="text-white-50 small mb-0">
+                Open the full table list — every table in the database with its live row count — tick the ones you
+                want (or <strong>Select all</strong>), then download <strong>one <code>.zip</code> package with one
+                <code>.csv</code> per table</strong>. Pure CSV, no Excel/pandas needed; read-only, your live data
+                is never changed.
+            </p>
+        </div>
+        <div class="col-12">
+            <section class="ui-card">
+                <div class="ui-card-header">
+                    <h3><i class="bi bi-file-earmark-zip text-info"></i>All Tables → Select → CSV → ZIP</h3>
+                    <span class="badge text-bg-info">CSV ZIP</span>
+                </div>
+                <div class="ui-card-body d-flex flex-column">
+                    <div class="d-flex flex-wrap gap-4 small text-white-50 mb-3">
+                        <span><i class="bi bi-list-check me-1 text-info"></i>1. List of all tables + row counts</span>
+                        <span><i class="bi bi-check2-square me-1 text-info"></i>2. Select / Select all</span>
+                        <span><i class="bi bi-download me-1 text-info"></i>3. ZIP &amp; download</span>
+                    </div>
+                    <a href="{{ url_for('import_export.export_all_tables') }}" class="btn btn-info text-dark fw-bold w-100 mt-auto">
+                        <i class="bi bi-table me-1"></i><span>Open Table List &amp; Export CSV ZIP</span>
+                    </a>
+                </div>
+            </section>
+        </div>
+    </div>
+
     <!-- ===== Granular (per-module) backup / restore ===== -->
     <div class="row g-4 align-items-stretch mb-2">
         <div class="col-12">

@@ -432,6 +432,8 @@ ENDPOINT_PERMISSION_MAP = {
     'import_export.email_file': 'can_import_export',
     'import_export.export_master': 'can_import_export',
     'import_export.export_excel_all': 'can_import_export',
+    'import_export.export_all_tables': 'can_import_export',
+    'import_export.export_all_tables_zip': 'can_import_export',
     'import_export.import_master': 'can_import_export',
     'import_export.master_import_start': 'can_import_export',
     'import_export.master_import_status': 'can_import_export',
