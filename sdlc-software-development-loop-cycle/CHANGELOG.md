@@ -1,7 +1,7 @@
 ---
 title: Changelog (append-only, newest first)
-doc_version: 1.0.11
-last_updated: 2026-12-16
+doc_version: 1.0.12
+last_updated: 2026-12-18
 owner: UNVERIFIED
 status: living
 update_triggers: every change to the app
@@ -10,6 +10,13 @@ update_triggers: every change to the app
 # Changelog
 
 Newest at top. Append-only — never rewrite or delete entries.
+
+## CHG-0014 — 2026-12-18 — feat
+
+- **Summary:** Export All Tables (CSV ZIP) added to the Import/Export Center: a new card opens `/import_export/export_all_tables`, a page listing every table of both databases (main + tracking) with live column/row counts, per-table checkboxes plus **Select all** and a text filter, and a POST that builds one in-memory `.zip` — one UTF-8-BOM `.csv` per selected table (tracking tables under `tracking/`) plus a `_manifest.csv` index — streamed back as a download. Read-only (SELECT/COUNT only), stdlib-only (`csv` + `zipfile`, no pandas/Excel stack), admin-gated by the blueprint guard, submitted table names validated against SQLAlchemy metadata before any SQL runs, both endpoints mapped to `can_import_export` in `ENDPOINT_PERMISSION_MAP`. Workflow pinned by 4 new tests.
+- **Files touched:** `blueprints/import_export/_pages_export_all_tables.py`, `blueprints/import_export/pages.py`, `templates/export_all_tables.html`, `templates/import_export_new.html`, `app/services/constants.py`, `tests/test_export_all_tables_csv.py`
+- **Docs updated:** `SDLC/{05_API_ROUTES,06_UX_UI_FLOWS,10_CHANGELOG}.md`, `CHANGELOG.md`, `SDLC_LOOP_LOG.md`
+- **Author:** AI agent (Arena)
 
 ## CHG-0013 — 2026-12-16 — fix
 

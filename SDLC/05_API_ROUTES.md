@@ -1,25 +1,25 @@
 # 05 · API & Routes (interface surface)
 
-> Last updated: 2026-12-16 · Doc version: 1.0.2
+> Last updated: 2026-12-18 · Doc version: 1.0.3
 
 > **LIVING DOCUMENT** — see [README THE RULE](README.md).
 > **New route → count it here** (regenerate the inventory with the snippet at
 > the bottom and update the table).
 
-## 1. Inventory (measured 2026-12-10, v6.0)
+## 1. Inventory (measured 2026-12-18, v6.0)
 
-**Total: 666 routes** across 20 endpoint groups.
+**Total: 670 routes** across 20 endpoint groups.
 
 | Endpoint group | Routes | Covers |
 |---|---:|---|
-| (core) legacy handlers | 259 | dashboard, clients/materials/sales/payments forms & lists, most `/api/*` lookups, notifications, settings posts |
+| (core) legacy handlers | 260 | dashboard, clients/materials/sales/payments forms & lists, most `/api/*` lookups, notifications, settings posts |
 | accounts | 67 | financial accounts, transactions, reconciliations, loan register, cash day boards |
 | misc | 45 | data wipe flows, system report, pending, terms, users/settings, materials helpers |
 | masters | 42 | clients/suppliers/materials/services/delivery-person masters |
 | system | 42 | logs, notifications admin, daily backup settings, tenants (disabled), sidebar, settings pages |
 | sales | 32 | bookings, direct sales, returns, bills, void/unvoid, waivers |
-| import_export | 24 | full-raw XLSX, full DB snapshots, templates, preview, transfer |
-| ledgers | 24 | client/supplier ledgers, financial ledger, clearance |
+| import_export | 26 | full-raw XLSX, full DB snapshots, templates, preview, transfer, all-tables CSV ZIP |
+| ledgers | 25 | client/supplier ledgers, financial ledger, clearance |
 | reports | 24 | P&L, decision ledger, daily transactions, tracker, exports |
 | inventory | 17 | stock, GRN, cement conversion, dispatching/receiving |
 | api | 16 | permission-gated JSON API surface |
@@ -46,6 +46,7 @@
 | Follow Up: `/client-follow-up/api/*` | board, tabs, notes, alarm (allowlist 403 for others) |
 | QR public: bill view + live client ledger | signed URLs, no login |
 | Import/export: `/import_export/full_db_export`, `/full_db_import`, `/full_db_import_status` | `.amsdb` round trips (admin/root) |
+| Import/export: `/import_export/export_all_tables` (GET list + POST zip) | All-tables CSV ZIP: every table listed with row counts, tick/select-all, one `.zip` of per-table `.csv` + `_manifest.csv` (admin; read-only) |
 
 ## 3. Conventions
 
@@ -77,3 +78,4 @@ print(len(rules))
 - 2026-12-10 · Document created; inventory measured live: 666 routes / 20 groups · arena/cad15de0-amsv6 · (initial)
 - 2026-12-16 · Cancellation selection and exact-lot revert contracts documented · arena/b378969f-amsv6 — CHG-0010 · 05_API_ROUTES.md
 - 2026-12-16 · Accounts client/supplier payment `/data` endpoints return `%Y-%m-%dT%H:%M` in `date` to prevent edit timestamp truncation · arena/7a7f08c8-amsv6 — CHG-0011 · 05_API_ROUTES.md
+2026-12-18 · Export All Tables (CSV ZIP) feature: Import/Export Center card opens a full table list (every main+tracking table with live row counts), select/select-all checkboxes, then one in-memory .zip download with one UTF-8 .csv per table (tracking/ subfolder) plus _manifest.csv; read-only, stdlib-only, admin-gated, endpoints added to ENDPOINT_PERMISSION_MAP, 4 new tests (suite 297 passed) · arena/adae997a-amsv6 · 05_API_ROUTES.md, 06_UX_UI_FLOWS.md

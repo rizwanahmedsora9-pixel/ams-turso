@@ -1,9 +1,9 @@
 # 06 · UX / UI Flows
 
-> Last updated: 2026-12-16 · Doc version: 1.0.4
+> Last updated: 2026-12-18 · Doc version: 1.0.5
 
 > **LIVING DOCUMENT** — see [README THE RULE](README.md).
-> New page or user-visible flow → add it here (template count: 153 HTML).
+> New page or user-visible flow → add it here (template count: 155 HTML).
 
 ## 1. Page map
 
@@ -16,7 +16,7 @@
 | Money | `cash_flow.html`, `daily_reconciliation.html` (`_daily_recon_board.html`), `financial_tracker.html`, `financial_ledger.html`, `ledger.html` |
 | Ledgers/reports | `client_ledger.html` (+print/public/QR variants), supplier ledger PDF, `decision_ledger.html`, `daily_transactions.html`, `transaction chronology`, P&L pages |
 | Tracking boards | `tasker` board, payment promises board, `client_followup.html` (tabbed) |
-| System | `settings.html` (users, wipe, backup), `daily_backup_settings.html`, logs (`activity_log.html`), `admin_dashboard.html`, `system report`, `import_export_new.html` + import review/progress |
+| System | `settings.html` (users, wipe, backup), `daily_backup_settings.html`, logs (`activity_log.html`), `admin_dashboard.html`, `system report`, `import_export_new.html` + import review/progress, `export_all_tables.html` (all-tables CSV ZIP: list → select/select-all → download) |
 | Public | QR bill view, `client_ledger_public.html` (read-only) |
 
 ## 2. Signature interaction patterns
@@ -79,3 +79,4 @@
 - 2026-12-16 · Accounts client/supplier payment modals switched to `datetime-local` ("Transaction Date & Time") so editing never resets the time to `00:00` · arena/7a7f08c8-amsv6 — CHG-0011 · 06_UX_UI_FLOWS.md
 - 2026-12-16 · `/payments` Customer and Supplier tables now list entries by permanent `#` (`entry_seq`) descending (newest on top, NULLs last); removed stray duplicate `<td class="ps-4">` before `#` cell and corrected empty-state `colspan` (`8` customer / `7` supplier) · arena/7a7f08c8-amsv6 — CHG-0012 · 06_UX_UI_FLOWS.md
 - 2026-12-16 · Option A chronology rollout: `/bookings`, `/pending_bills`, `/direct_sales`, `/grn` (incl. `/edit_grn` & `/export_grn`), and `/material_returns` now order by `entry_seq DESC, id DESC` (NULLs last); `client_movement_rows()` aligned to `ASC` + `id ASC` to match `/client_ledger/<id>`; fixed `colspan` (`pending_bills` 9, `material_returns` 9, `grn_wizard` 13) and added empty row to `bookings.html` (`10`) · arena/7a7f08c8-amsv6 — CHG-0013 · 06_UX_UI_FLOWS.md
+2026-12-18 · Export All Tables (CSV ZIP) feature: Import/Export Center card opens a full table list (every main+tracking table with live row counts), select/select-all checkboxes, then one in-memory .zip download with one UTF-8 .csv per table (tracking/ subfolder) plus _manifest.csv; read-only, stdlib-only, admin-gated, endpoints added to ENDPOINT_PERMISSION_MAP, 4 new tests (suite 297 passed) · arena/adae997a-amsv6 · 05_API_ROUTES.md, 06_UX_UI_FLOWS.md

@@ -12,3 +12,5 @@ from ._pages_email_file import email_file  # noqa
 from ._pages_transfer_import import transfer_import  # noqa
 # Full-database SQLite snapshot (.amsdb) — the recommended full-data path.
 from ._pages_full_db import full_db_export, full_db_import, full_db_import_report  # noqa
+# All-tables CSV ZIP export (list → select/select-all → one .zip of .csv).
+from ._pages_export_all_tables import export_all_tables, export_all_tables_zip  # noqa
