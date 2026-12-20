@@ -149,6 +149,25 @@ predicates and the execution runbook.
 failures are the same pre-existing missing-fixture pair as every baseline
 run.  **No regressions from Phase 6 or the preview tooling.**
 
+## TR-2026-12-20-9 · Production cleanup execution (Phase 5, owner-approved)
+
+**Command:** the single-block runbook on the production server (PA account
+`mirzazain90`, 2026-12-20 19:20–19:22) — safety check → preview → approved
+deletes → `VACUUM` → after-preview → `storage-status`, then one
+`backup-daily` run with `AMS_LOG_PURGE_AUTO=1`.
+**Result (all figures from the live console output):**
+
+| Check | Result |
+|---|---|
+| Safety check before delete | user 7, client 218, direct_sale 1042, payment 246, audit_log 22,031, activity_event 22,986 — real production DB confirmed |
+| Backup taken | `backup_20261220_192120` (53,194,752 B, `integrity: ok`, sha256 recorded) + `instance/*.bak-20261220` |
+| Deleted (CLN-001…006) | 18,582 + 2,577 + 434 + 0 + 0 + 2,082 = **23,675 rows** — deleted counts match the previews exactly |
+| After-preview | CLN-001 0 · CLN-002 297 (intended freeze-list tail) · CLN-003 10 → removed by the same day's `log_purge` (10) · CLN-004 0 · CLN-006 0 with 4 mixed rows kept |
+| `VACUUM` | **53.0 MB → 44.1 MB** |
+| `storage-status` | 44.3 MB / 500 MB = **8.9%, level: ok** |
+| Business counts after | users 7, clients 218, direct_sales 1,042, payments 246, entries 2,232 — **unchanged** |
+| Daily purge side-run | `stale_ended` 17 activity_session + 26 user_login_session sessions ended at real last activity (S-012 sweep working on production) |
+
 ---
 
 ## Planned regression matrix (PHASE 4 — to be executed after Phase 3 changes)
@@ -174,3 +193,4 @@ run.  **No regressions from Phase 6 or the preview tooling.**
 - 2026-12-18 · Baselines TR-1…TR-3 recorded (310 passed / 2 pre-existing fails / 4 skipped; self-check 25/25) · arena/62046501-amsv6 · (initial)
 - 2026-12-20 · Phase-3 verification TR-2026-12-20-1…5 recorded (policy suite 13 passed; self-check 25/25 per commit; targeted regressions green; full suite 323 passed / same 2 pre-existing fails / 4 skipped) · arena/62046501-amsv6 · (Phase 3 commits)
 - 2026-12-20 · Phase-6 + Phase-5-preview verification TR-2026-12-20-6…8 recorded (storage monitor 4 passed; cleanup preview tool exact counts; full suite 327 passed / same 2 pre-existing fails / 4 skipped) · arena/62046501-amsv6 · (this commit)
+- 2026-12-20 · TR-2026-12-20-9 recorded: production cleanup execution verified end-to-end (deleted counts == previews; after-preview zeros; VACUUM 53.0→44.1 MB; storage-status 8.9% level ok; business counts unchanged) · arena/118a5b48-amsv6 · (this commit)
