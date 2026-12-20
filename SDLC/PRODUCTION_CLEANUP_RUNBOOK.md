@@ -232,4 +232,10 @@ live in GitHub history) and the raw `.bak` copies **once** a validated
 exactly one pre-cleanup backup plus the newest daily one — daily backups
 self-prune to `keep_days` (default 1), but manual `backup-now` folders
 accumulate and each is ≈ one database size.
+
+**Further reserve, only if the quota bar gets tight again** (observed on the
+production host: `instance/migration` ≈ 55 MB and `instance/logs` ≈ 25 MB):
+old `instance/logs/*.log*` files can be trimmed, but keep the newest one;
+`instance/migration` holds historical migration artifacts — treat it as
+evidence and do not delete it without the owner's explicit decision.
 Then re-run `backup-daily` and confirm `"ok": true`.
