@@ -218,13 +218,18 @@ retention system, so free space immediately:
 ```bash
 du -sh ~/backups ~/instance ~/venv ~/"old data bases" ~/* 2>/dev/null | sort -rh | head -15
 venv/bin/python tools/maintenance.py verify backups/db/backup_<newest>   # confirm the kept backup is intact
-rm -rf ~/"old data bases" ~/amsv6.zip ~/sdlc-software-development-loop-cycle.zip ~/_EXTRA_* ~/__pycache__
+rm -rf instance/storage/temp/.tmp-backup-* instance/storage/temp/.tmp-daily-db-*   # staging leftovers of finished/failed backup runs
+rm -rf ~/"old data bases" ~/amsv6.zip ~/sdlc-software-development-loop-cycle.zip ~/_EXTRA_* ~/__pycache__ ~/deliverables ~/AMS_FULL_AUDIT_REPORT
 rm -f instance/ahmed_cement_v44_fresh.db.bak-20261220 instance/ams_tracking.db.bak-20261220
 ```
 
-Safe to delete: the repo artifacts above (they live in GitHub history) and
-the raw `.bak` copies **once** a validated `backups/db/backup_*` folder of
-the same pre-cleanup state exists.  Keep exactly one pre-cleanup backup plus
-the newest daily one — daily backups self-prune to `keep_days` (default 1),
-but manual `backup-now` folders accumulate and each is ≈ one database size.
+The **largest** reclaim on a free-tier account is usually
+`instance/storage/temp/.tmp-*` — every backup run stages a full database
+copy there, and a failed run (e.g. disk quota) leaves the staged copy
+behind.  Safe to delete: those staging dirs, the repo artifacts above (they
+live in GitHub history) and the raw `.bak` copies **once** a validated
+`backups/db/backup_*` folder of the same pre-cleanup state exists.  Keep
+exactly one pre-cleanup backup plus the newest daily one — daily backups
+self-prune to `keep_days` (default 1), but manual `backup-now` folders
+accumulate and each is ≈ one database size.
 Then re-run `backup-daily` and confirm `"ok": true`.
