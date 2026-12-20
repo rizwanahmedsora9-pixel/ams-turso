@@ -91,6 +91,10 @@ Retention: `BACKUP_RETENTION` (maintenance), `keep_days` (daily),
 | `MIN_FREE_DISK_BYTES` | 100 MB | backup disk floor |
 | `DEFAULT_ADMIN_USER` / `_PASSWORD` | Admin | first-run bootstrap only |
 | `SQLITE_JOURNAL_MODE` | auto WAL/DELETE | override journal mode |
+| `AMS_LOG_PURGE_AUTO` | **off** | end-of-day log retention in `maintenance.py backup-daily` (S-006; enable only after the Phase-5 cleanup approval — `DATABASE_CLEANUP_HISTORY.md`) |
+| `AMS_LOG_RETENTION_DAYS` | 365 | `activity_event` non-view retention (`purge-logs`) |
+| `AMS_LOG_VIEW_RETENTION_DAYS` | 30 | `activity_event` page-view bucket retention |
+| `AMS_LOG_SESSION_RETENTION_DAYS` | 90 | ended `activity_session` rows retention |
 
 ## 8. Incident quick refs
 
