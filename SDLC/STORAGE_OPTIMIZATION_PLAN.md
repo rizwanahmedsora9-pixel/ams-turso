@@ -45,6 +45,17 @@ lifecycles) is a policy change with Phase-5 deletions; rank 12 (S-005)
 remains rejected; rank 13 (Phase 6 monitoring) is next.  S-007 stays
 Phase-5.  See `SDLC/CHANGELOG.md` and `TEST_RESULTS.md` for evidence.
 
+**Phase 6 status (2026-12-20): DONE.** `app/services/storage_monitor.py` —
+read-only size probe (main + tracking files), threshold classification
+(300 warning / 350 review / 400 high / 425 critical against the 500 MB
+decimal-MB budget), month-over-month growth + top-5 tables via `dbstat`
+(best-effort), dashboard badge + warning banner on `/admin/`, and a
+`tools/maintenance.py storage-status` CLI.  The once-a-day snapshot lives in
+**`storage_health_snapshot.json`** next to the DB file (the plan named
+`health_snapshot.json`, which the app already uses for DB-liveness snapshots —
+kept separate to avoid the clash).  Zero DB rows per check; the monitor only
+ever *recommends* cleanup previews.
+
 ---
 
 ## 2. Exact files requiring changes (Phase 3 scope)

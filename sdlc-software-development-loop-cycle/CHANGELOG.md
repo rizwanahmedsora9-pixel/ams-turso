@@ -11,6 +11,13 @@ update_triggers: every change to the app
 
 Newest at top. Append-only — never rewrite or delete entries.
 
+## CHG-0017 — 2026-12-20 — feat
+
+- **Summary:** Storage program Phase 6 — database storage monitoring for the 500 MB lifetime budget. New `app/services/storage_monitor.py`: read-only size probe over both DB files, threshold classification (300 MB warning · 350 MB archive review · 400 MB high · 425 MB critical), month-over-month growth and top-5 tables (via `dbstat`, best-effort), and a once-a-day **file** snapshot (`storage_health_snapshot.json` next to the DB — zero DB rows per check, per the program's monitoring rule). The `/admin/` dashboard gained a storage badge (size / 500 MB, ~30-day growth) plus automatic warning/CRITICAL banners at the thresholds; `tools/maintenance.py storage-status` prints the same report as JSON. Monitoring only ever *recommends* the approval-gated cleanup previews — it never deletes anything. 4 new tests (`tests/test_storage_monitor.py`).
+- **Files touched:** `app/services/storage_monitor.py`, `blueprints/admin.py`, `templates/admin_dashboard.html`, `tools/maintenance.py`, `tests/test_storage_monitor.py`
+- **Docs updated:** `SDLC/{TEST_RESULTS,CHANGELOG,STORAGE_OPTIMIZATION_PLAN,09_OPERATIONS_RUNBOOK}.md`, `SDLC/10_CHANGELOG.md`, `CHANGELOG.md`, `SDLC_LOOP_LOG.md`
+- **Author:** AI agent (Arena)
+
 ## CHG-0016 — 2026-12-20 — perf/fix
 
 - **Summary:** Database Storage Optimization & Logging Elimination — PHASE 3 implementation: ten storage issues fixed, one commit each in plan rank order (`dfdd5ae` S-001 technical-POST heartbeat/theme/due-ack exclusion; `46d7abc` S-002 `http.*` rows gated on request-level audit coverage with the safety net kept; `f8624ee` S-003 one authoritative record per login/logout; `7d69dc5` S-006 approval-gated `purge-logs` scheduling; `bac56e8` S-004 derived-mirror + temp-invoice relink suppression; `ef8b2fd` S-008 duplicate index drop (migration 0019); `094399c` S-012 session sweep + 90-day ended-session retention; `febf37d` S-010 asset page-views skipped; `b311df8` S-009 request correlation id; `b74476b` S-016 backup-history cap). Three latent bugs discovered and fixed along the way: `tools/maintenance.py` crashed at startup (`NameError: os`), `presence.close_presence`/`_mirror_to_login_session` were silent permanent no-ops (`text()` + `?` tuples), and `record_accounting_audit` hit `UnboundLocalError` on the Flask-2+ import path. Policy test suite grown to 13 (`tests/test_logging_storage_policy.py`); `tools/logs_selfcheck.py` 25/25 after every commit. No business logic, accounting, or financial audit changed; zero production rows deleted (Phase 5 previews CLN-001…006 remain owner-approval-gated).

@@ -96,7 +96,20 @@ Retention: `BACKUP_RETENTION` (maintenance), `keep_days` (daily),
 | `AMS_LOG_VIEW_RETENTION_DAYS` | 30 | `activity_event` page-view bucket retention |
 | `AMS_LOG_SESSION_RETENTION_DAYS` | 90 | ended `activity_session` rows retention |
 
-## 8. Incident quick refs
+## 8. Storage monitoring (500 MB lifetime budget)
+
+* **Dashboard:** `/admin/` shows a storage badge (size / 500 MB, ~30-day
+  growth) and an automatic warning banner at 300 MB (warning) / 350 MB
+  (archive review) / 400 MB (high) / 425 MB (critical).
+* **CLI:** `venv/bin/python tools/maintenance.py storage-status` prints the
+  same report as JSON (read-only; safe to run any time).
+* **Snapshot:** `storage_health_snapshot.json` next to the DB file records at
+  most one size sample per day plus top-5 tables — a FILE, never DB rows.
+* Thresholds and growth methodology: `SDLC/DATABASE_STORAGE_AUDIT.md` §8.
+  Crossing a threshold only *recommends* the cleanup previews in
+  `SDLC/DATABASE_CLEANUP_HISTORY.md` — nothing is ever deleted automatically.
+
+## 9. Incident quick refs
 
 * **"database is locked"** → `TROUBLESHOOT_500.md`, `PATCH-DB-LOCKED-FIX.md`;
   wait out busy budget; avoid manual file copies while workers run.

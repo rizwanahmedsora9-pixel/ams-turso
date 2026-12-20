@@ -82,6 +82,7 @@ def main() -> int:
     daily_run.add_argument("--no-email", action="store_true", help="save the file without emailing it")
     sub.add_parser("daily-status", help="print the daily backup folder and files as JSON")
     sub.add_parser("status", help="print storage and backup health as JSON")
+    sub.add_parser("storage-status", help="print DB size, thresholds and growth as JSON (read-only)")
     sub.add_parser("cleanup-temp", help="remove only stale maintenance-owned temp paths")
     purge_logs = sub.add_parser(
         "purge-logs",
@@ -124,6 +125,9 @@ def main() -> int:
                 result = daily.status_snapshot(app)
             elif args.command == "status":
                 result = maintenance_status(app)
+            elif args.command == "storage-status":
+                from app.services.storage_monitor import storage_status
+                result = storage_status()
             elif args.command == "cleanup-temp":
                 result = {"removed": cleanup_owned_temp(app)}
             elif args.command == "purge-logs":

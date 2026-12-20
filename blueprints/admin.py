@@ -54,7 +54,14 @@ def dashboard():
         'system_time': pk_now(),
         'modules': modules
     }
-    
+    # Storage program Phase 6: live size + threshold badge.  Read-only
+    # (stat + optional file snapshot) — never writes a DB row per check.
+    try:
+        from app.services.storage_monitor import storage_status
+        context['storage'] = storage_status()
+    except Exception:
+        context['storage'] = None
+
     return render_template('admin_dashboard.html', **context)
 
 

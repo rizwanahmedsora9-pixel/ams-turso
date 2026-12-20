@@ -115,6 +115,19 @@ baseline (they need
 which is not in this checkout) and fail identically on the base commit.
 **No regressions from the Phase-3 changes.**
 
+## TR-2026-12-20-6 · Phase 6 storage monitoring
+
+**Command:** `.venv/bin/python -m pytest tests/test_storage_monitor.py -q`
+**Result:** `4 passed` — threshold boundaries (300/350/400/425 exact),
+`storage_status()` twice writes **zero** DB rows (activity_event, audit_log,
+backup history, login sessions all unchanged), `/admin/` renders the storage
+badge, and the warning + CRITICAL banners appear when the probe reports a
+threshold-crossing size (monkeypatched).
+
+**Command:** `.venv/bin/python tools/maintenance.py storage-status`
+**Result:** JSON size report on a throwaway DB (`2.5 MB, level ok`) — CLI
+works end-to-end.  Policy suite re-run after the change: `13 passed`.
+
 ---
 
 ## Planned regression matrix (PHASE 4 — to be executed after Phase 3 changes)
