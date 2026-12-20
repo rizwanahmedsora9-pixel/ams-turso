@@ -179,9 +179,18 @@ fill this section only after explicit owner approval.)*
 | PRG-01 (task-sanctioned retention, **not** a CLN preview) | 2026-12-20 | `purge()` S-012: DELETE ended `activity_session`/`user_login_session` rows older than 90 days + END silent-7-day sessions (opt-in schedule `AMS_LOG_PURGE_AUTO=1`, default OFF; run manually in tests only) | n/a — test databases only; **no production rows touched** | production: **0**; tests: verified deletes on fixtures only | `tests/test_logging_storage_policy.py::test_purge_ends_stale_open_sessions_and_deletes_long_ended` (13/13 policy suite), `tools/logs_selfcheck.py` 25/25 | AI agent (Arena), approved by owner task brief (session cleanup >90 days explicitly sanctioned) |
 | PRG-02 (task-sanctioned bound, **not** a CLN preview) | 2026-12-20 | `_record()` S-016: DELETE `daily_db_backup_history` rows beyond newest 180 | n/a | production: **0** (feature lands with next deploy; trims on future backup runs) | `tests/test_logging_storage_policy.py::test_backup_history_is_capped_at_180_rows` | AI agent (Arena), approved by owner task brief |
 
-*All CLN-001…CLN-006 remain **PROPOSED** — nothing deleted.  Their measured
-preview results and frozen predicates are in the sections above; execution
-still requires the explicit owner signature per CLN plus the backup step.*
+*All CLN-001…CLN-006 were **APPROVED by the owner on 2026-12-20** (chat:
+“I WANT ALL UNNECCESSARY REMOVE DATA”) — see the Approvals section below.
+Execution runs on the production server per
+[PRODUCTION_CLEANUP_RUNBOOK.md](PRODUCTION_CLEANUP_RUNBOOK.md); until the
+before/after counts are pasted into Executed cleanups, the executions remain
+pending.*
+
+## Approvals — 2026-12-20 (owner, chat)
+
+| Item | Approved | Scope | Execution path |
+|---|---|---|---|
+| CLN-001 … CLN-006 (all six) | ✅ owner, 2026-12-20 — “I WANT ALL UNNECCESSARY REMOVE DATA” | all unnecessary/telemetry rows per the frozen predicates; business + financial audit data excluded by predicate | server console per `PRODUCTION_CLEANUP_RUNBOOK.md`; daily purge `AMS_LOG_PURGE_AUTO=1` approved at the same time |
 
 ---
 
@@ -190,3 +199,4 @@ still requires the explicit owner signature per CLN plus the backup step.*
 - 2026-12-18 · Document created; CLN-001…CLN-006 previews registered (no deletions performed) · arena/62046501-amsv6 · (initial)
 - 2026-12-20 · PRG-01/PRG-02 recorded: task-sanctioned retention mechanics landed in code (90-day ended-session retention, 180-row backup-history cap); zero production rows deleted · arena/62046501-amsv6 · commits `094399c`, `b74476b`
 - 2026-12-20 · Phase-5 preview package completed: exact measured counts for CLN-001…CLN-006 (read-only `tools/cleanup_preview.py` against the 2026-12-16 snapshot — 16,480 + 2,709 + 1,942 = 21,131 rows ≈ 3.6 MB immediately recoverable; CLN-003/004/005 honest no-ops at snapshot time), frozen predicates + backup/re-preview/VACUUM execution runbook added · arena/62046501-amsv6 · (this commit)
+- 2026-12-20 · **Owner APPROVED all six CLN items** (chat: “I WANT ALL UNNECCESSARY REMOVE DATA”) + daily purge `AMS_LOG_PURGE_AUTO=1`; server-side execution runbook written (`PRODUCTION_CLEANUP_RUNBOOK.md`, incl. CLN-002 verified-covered action list with the report/reminder tail kept as the only historical trace). Execution pending on the production server — before/after counts to be recorded in Executed cleanups · arena/0f6ca10a-amsv6 · (this commit)
