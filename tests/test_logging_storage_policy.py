@@ -245,6 +245,51 @@ def test_genuine_bill_renumber_still_writes_activity_row(desk):
         assert len(rows) == 1, 'genuine renumbering must stay audited'
 
 
+# ---------------------------------------------------------------------------
+# S-012 — session sweep: end the never-closed, delete the long-ended
+# ---------------------------------------------------------------------------
+
+def test_purge_ends_stale_open_sessions_and_deletes_long_ended(desk):
+    app, client, _ = desk
+    from datetime import timedelta
+
+    from app.services.activity_capture import purge
+    from models import UserLoginSession, pk_model_now
+
+    with app.app_context():
+        now = pk_model_now()
+        ancient = now - timedelta(days=400)
+        stale = now - timedelta(days=30)
+        db.session.add_all([
+            # Silent 30 days: must be ENDED by the sweep, not deleted.
+            ActivitySession(activity_sid='s012-stale-act', user_id=1, username='u',
+                            first_seen_at=stale, last_heartbeat_at=stale),
+            UserLoginSession(sid='s012-stale-login', user_id=1, username='u',
+                             created_at=stale, last_seen_at=stale),
+            # Fresh: must stay open.
+            ActivitySession(activity_sid='s012-fresh-act', user_id=1, username='u',
+                            first_seen_at=now, last_heartbeat_at=now),
+            # Ended 400 days ago: past the 90-day session retention.
+            ActivitySession(activity_sid='s012-old-act', user_id=1, username='u',
+                            first_seen_at=ancient, last_heartbeat_at=ancient,
+                            ended_at=ancient),
+            UserLoginSession(sid='s012-old-login', user_id=1, username='u',
+                             created_at=ancient, last_seen_at=ancient, ended_at=ancient),
+        ])
+        db.session.commit()
+        removed = purge()
+        stale_act = ActivitySession.query.filter_by(activity_sid='s012-stale-act').one()
+        assert stale_act.ended_at is not None, 'stale open session must be ended'
+        assert stale_act.ended_at == stale_act.last_heartbeat_at
+        fresh_act = ActivitySession.query.filter_by(activity_sid='s012-fresh-act').one()
+        assert fresh_act.ended_at is None, 'fresh session must stay open'
+        assert removed['stale_ended']['activity_session'] >= 1
+        assert removed['stale_ended']['user_login_session'] >= 1
+        assert ActivitySession.query.filter_by(activity_sid='s012-old-act').count() == 0
+        assert UserLoginSession.query.filter_by(sid='s012-old-login').count() == 0
+        assert UserLoginSession.query.filter_by(sid='s012-stale-login').one().ended_at is not None
+
+
 def test_business_create_still_writes_activity_row(desk):
     app, client, _ = desk
     with app.app_context():

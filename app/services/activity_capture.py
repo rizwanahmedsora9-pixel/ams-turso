@@ -783,11 +783,18 @@ def _upsert_bucket(minute, user_id, username, path, label):
 
 
 def purge(retention_days_events=365, retention_days_views=30, retention_days_sessions=90):
-    """Delete old activity rows.  Called from tools/maintenance.py."""
+    """Delete old activity rows.  Called from tools/maintenance.py.
+
+    Retention covers: page-view buckets (>views_days), non-view activity rows
+    (>events_days), ended session rows in activity_session AND
+    user_login_session (>sessions_days — S-012).  It never touches audit_log
+    or any financial audit table.  Returns delete counts plus, since S-012,
+    how many never-closed sessions the sweep ended.
+    """
     from datetime import timedelta
 
     now = pk_model_now()
-    removed = {'activity_event': 0, 'activity_session': 0}
+    removed = {'activity_event': 0, 'activity_session': 0, 'user_login_session': 0}
     bind = db.session.get_bind()
     try:
         with SASession(bind) as s:
@@ -806,9 +813,47 @@ def purge(retention_days_events=365, retention_days_views=30, retention_days_ses
                 {'cut': now - timedelta(days=int(retention_days_sessions))},
             )
             removed['activity_session'] += res.rowcount or 0
+            # S-012: user_login_session follows the same retention.  Its
+            # username/user_id are denormalised onto every activity_event row,
+            # so historical accountability does not depend on these rows.
+            res = s.execute(
+                db.text('DELETE FROM user_login_session WHERE ended_at IS NOT NULL AND ended_at < :cut'),
+                {'cut': now - timedelta(days=int(retention_days_sessions))},
+            )
+            removed['user_login_session'] += res.rowcount or 0
             s.commit()
     except Exception:
         LOG.warning('activity: purge failed', exc_info=True)
+
+    # ---- S-012: end sessions that never signed out ------------------------
+    # A closed or crashed browser sends neither close_presence() nor logout,
+    # so its rows would sit "open" forever.  END (not delete) anything silent
+    # 7+ days, stamped with its real last activity: online-users and the
+    # timeout logic key off ended_at and keep working.  No per-row audit —
+    # class-D bookkeeping; the live timeout path logs what matters when it
+    # matters.
+    stale_ended = {}
+    try:
+        stale_before = now - timedelta(days=7)
+        with SASession(bind) as s:
+            res = s.execute(
+                db.text('UPDATE activity_session '
+                        'SET ended_at = COALESCE(last_heartbeat_at, first_seen_at), visible = 0 '
+                        'WHERE ended_at IS NULL AND COALESCE(last_heartbeat_at, first_seen_at) < :stale'),
+                {'stale': stale_before},
+            )
+            stale_ended['activity_session'] = res.rowcount or 0
+            res = s.execute(
+                db.text('UPDATE user_login_session '
+                        'SET ended_at = COALESCE(last_seen_at, created_at) '
+                        'WHERE ended_at IS NULL AND COALESCE(last_seen_at, created_at) < :stale'),
+                {'stale': stale_before},
+            )
+            stale_ended['user_login_session'] = res.rowcount or 0
+            s.commit()
+    except Exception:
+        LOG.warning('activity: stale-session sweep failed', exc_info=True)
+    removed['stale_ended'] = stale_ended
     return removed
 
 
