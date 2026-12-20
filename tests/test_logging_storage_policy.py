@@ -124,6 +124,32 @@ def test_login_writes_one_audit_row_and_one_activity_row(desk):
         assert logins[0].result == 'success'
 
 
+def test_logout_writes_one_audit_row_one_activity_row_and_ends_presence(desk):
+    app, client, _ = desk
+    # A beat first, so an open presence row exists for this session.
+    client.post('/api/activity/heartbeat', json={
+        'path': '/', 'title': 'Home', 'visible': True, 'idle_sec': 0})
+    with app.app_context():
+        AuditLog.query.delete()
+        ActivityEvent.query.delete()
+        db.session.commit()
+        open_before = ActivitySession.query.filter_by(ended_at=None).count()
+        assert open_before >= 1
+    resp = client.post('/logout')
+    assert resp.status_code == 302
+    actions = _audit_actions(app)
+    assert actions == ['auth.logout'], f'logout must log once, got {actions}'
+    with app.app_context():
+        outs = ActivityEvent.query.filter_by(category='login').all()
+        assert len(outs) == 1
+        assert outs[0].result in ('logout', 'session_end')
+        # The presence row must be CLOSED by the logout (S-003 fix): the old
+        # hook closed it from an already-popped sid, so rows stayed open for
+        # ever (measured 25/25 unended on the 2026-12-16 snapshot).
+        still_open = ActivitySession.query.filter_by(ended_at=None).count()
+        assert still_open < open_before, 'logout must end the presence row'
+
+
 def test_business_create_still_writes_activity_row(desk):
     app, client, _ = desk
     with app.app_context():

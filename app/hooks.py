@@ -298,12 +298,16 @@ def register_hooks(app):
             if path.startswith('/static') or path.startswith('/import_export/jobs/'):
                 return response
             endpoint = request.endpoint or ''
-            if endpoint in ('login', 'logout', 'static'):
+            # Skip-list matches both the bare and the namespaced endpoint name
+            # (S-003): Flask reports ``auth.login`` / ``auth.logout``, so the
+            # old ``in ('login', 'logout', 'static')`` check never matched and
+            # every login earned a duplicate http.post.auth.login row.
+            short_endpoint = endpoint.rsplit('.', 1)[-1] if endpoint else ''
+            if short_endpoint in ('login', 'logout', 'static'):
                 return response
             # Technical telemetry endpoints never earn a permanent audit row
             # (storage program S-001): heartbeat beats, theme preference and
             # alarm-shown acks only update the caller's own lightweight state.
-            short_endpoint = endpoint.rsplit('.', 1)[-1] if endpoint else ''
             if short_endpoint in _TECHNICAL_POST_ENDPOINTS:
                 return response
             who = None
@@ -324,17 +328,13 @@ def register_hooks(app):
                         text = f'{text} {marker}'
                     tagged.append((cat, text))
                 session['_flashes'] = tagged
-            if endpoint in ('logout', 'auth.logout'):
-                try:
-                    from app.services.presence import close_presence
-                    close_presence(session.pop('ams_sid', None))
-                    from app.services.activity_capture import log_event
-                    log_event(
-                        'login', 'logout', result='logout', module='auth',
-                        summary=f'{who} signed out',
-                    )
-                except Exception:
-                    pass
+            # Logout logging is owned by utils.sessions.close_login_session
+            # (semantic audit row + activity row + presence close, all with the
+            # actor and sid still readable).  The old hook branch here never
+            # ran — logout_user() anonymises current_user before after_request,
+            # so the who-check above had already returned — and when it could
+            # have run it popped a sid that close_login_session had already
+            # consumed (S-003).  Removed to keep exactly one owner per fact.
             if 200 <= int(response.status_code or 0) < 400:
                 # Storage program S-002: the generic http.<method>.<endpoint>
                 # row is only a safety net for mutating endpoints that have NO

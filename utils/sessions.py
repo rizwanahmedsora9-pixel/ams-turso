@@ -133,9 +133,25 @@ def touch_login_session(user):
 
 
 def close_login_session(user):
-    sid = session.pop('ams_sid', None)
+    # Peek the sid first: the logout audit trail and the presence close need it
+    # before it leaves the cookie (storage program S-003).
+    sid = session.get('ams_sid')
     now = _now()
+    # One activity row for the sign-out, written while the actor and the
+    # session id are still readable.  This is the single authoritative
+    # activity record of the logout (the old hook branch wrote it *after*
+    # logout_user() had already anonymised the actor, so it never ran).
+    try:
+        from app.services.activity_capture import log_event
+        who = (getattr(user, 'username', None) or '').strip()
+        log_event(
+            'login', 'logout', result='logout', module='auth',
+            summary=f'{who} signed out' if who else 'Signed out',
+        )
+    except Exception:
+        pass
     if sid:
+        session.pop('ams_sid', None)
         try:
             bind = db.session.get_bind()
             with SASession(bind) as s:
@@ -143,6 +159,14 @@ def close_login_session(user):
                 if row and row.ended_at is None:
                     row.ended_at = now
                     s.commit()
+        except Exception:
+            pass
+        # End the presence row too, with the sid we still hold.  (The legacy
+        # hook closed presence from a sid that close_login_session had already
+        # popped, so presence rows never ended.)
+        try:
+            from app.services.presence import close_presence
+            close_presence(sid)
         except Exception:
             pass
     audit_log(user, 'auth.logout', f'ip={_client_ip()} sid={sid or "-"}')
