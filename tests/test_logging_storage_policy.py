@@ -335,6 +335,29 @@ def test_activity_rows_carry_request_id(desk):
         assert len(row.request_id) == 12
 
 
+# ---------------------------------------------------------------------------
+# S-016 — daily backup history is bounded
+# ---------------------------------------------------------------------------
+
+def test_backup_history_is_capped_at_180_rows(desk):
+    app, client, _ = desk
+    from app.services.daily_backup import _record
+    from models import DailyDbBackupHistory, pk_model_now
+
+    with app.app_context():
+        now = pk_model_now()
+        for _ in range(200):
+            db.session.add(DailyDbBackupHistory(trigger_type='auto', status='success',
+                                                started_at=now, finished_at=now))
+        db.session.commit()
+        assert DailyDbBackupHistory.query.count() == 200
+        _record(None, now, {'path': '/x', 'name': 'x', 'size_bytes': 1},
+                status='success', message='newest run', email_status='skipped')
+        assert DailyDbBackupHistory.query.count() == 180
+        newest = DailyDbBackupHistory.query.order_by(DailyDbBackupHistory.id.desc()).first()
+        assert newest.message == 'newest run', 'the just-recorded run must survive the trim'
+
+
 def test_business_create_still_writes_activity_row(desk):
     app, client, _ = desk
     with app.app_context():

@@ -692,6 +692,22 @@ def _record(row, started, result, *, status, message, email_status, email_error=
         finished_at=pk_now(),
     ))
     db.session.commit()
+    # S-016: bound the history table — one row per run forever would drift
+    # without limit.  Keep the newest 180 runs (~6 months of daily backups).
+    # The backup files themselves and DATABASE_CLEANUP_HISTORY.md are the
+    # long-term record; a trim failure must never fail the backup run.
+    try:
+        from sqlalchemy import text as _text
+
+        db.session.execute(
+            _text('DELETE FROM daily_db_backup_history '
+                  'WHERE id NOT IN (SELECT id FROM daily_db_backup_history '
+                  'ORDER BY id DESC LIMIT :keep)'),
+            {'keep': 180},
+        )
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
 
 
 def send_test_email(app) -> tuple[bool, str]:
