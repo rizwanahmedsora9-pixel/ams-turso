@@ -484,6 +484,9 @@ def _write_rows(rows):
                 [{k: v for k, v in row.items() if k in _INSERT_FIELDS} for row in payload],
             )
             s.commit()
+        # Rows actually persisted -> this request has real audit coverage and
+        # the generic http.* audit row would only duplicate them (S-002).
+        note_audit_coverage()
     except Exception:
         LOG.debug('activity: could not persist %d event(s)', len(payload), exc_info=True)
         _note_drop(len(payload))
@@ -507,6 +510,23 @@ def _note_drop(count):
     """Remember that events were lost, so the UI can say so instead of lying."""
     try:
         g.ams_activity_dropped = int(getattr(g, 'ams_activity_dropped', 0)) + int(count)
+    except Exception:
+        pass
+
+
+def note_audit_coverage():
+    """Mark this request as having real audit coverage (storage program S-002).
+
+    When ORM capture or an explicit log_event persisted rows for a request, the
+    generic ``http.post.<endpoint>`` audit row written by ``app/hooks.py`` is a
+    pure duplicate of richer data (payloads, field diffs, semantic actions), so
+    the hook skips it.  Uncovered mutating endpoints keep the ``http.*`` row as
+    a safety net — accountability is never weakened.  Best-effort, exactly like
+    the rest of this module.
+    """
+    try:
+        if has_request_context():
+            g.ams_audit_covered = True
     except Exception:
         pass
 

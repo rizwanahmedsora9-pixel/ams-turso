@@ -336,12 +336,27 @@ def register_hooks(app):
                 except Exception:
                     pass
             if 200 <= int(response.status_code or 0) < 400:
-                from utils.audit import audit_log
-                audit_log(
-                    current_user,
-                    f'http.{method.lower()}.{endpoint or "unknown"}',
-                    f'path={path} status={response.status_code}',
+                # Storage program S-002: the generic http.<method>.<endpoint>
+                # row is only a safety net for mutating endpoints that have NO
+                # other audit coverage.  When this request already produced
+                # richer records — activity_event CRUD rows (payloads + field
+                # diffs), a semantic audit_log row (auth.*, account.*,
+                # export.*, …), a class-A accounting audit row, or a tracking
+                # module event row — the http.* row would be a pure duplicate
+                # and is skipped.  Covered endpoints measured on the
+                # 2026-12-16 snapshot: sales, bookings, payments, GRN, masters,
+                # accounts, imports/exports, wipes, tenants, terms, auth.
+                from flask import g as _g
+                covered = (
+                    getattr(_g, 'ams_audit_covered', False)
                 )
+                if not covered:
+                    from utils.audit import audit_log
+                    audit_log(
+                        current_user,
+                        f'http.{method.lower()}.{endpoint or "unknown"}',
+                        f'path={path} status={response.status_code}',
+                    )
         except Exception:
             pass
         return response

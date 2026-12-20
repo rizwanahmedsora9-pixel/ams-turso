@@ -17,8 +17,10 @@ import pytest
 
 from app import create_app
 from models import (
+    ActivityEvent,
     ActivitySession,
     AuditLog,
+    ClientCategory,
     db,
 )
 
@@ -93,3 +95,53 @@ def test_theme_preference_and_due_ack_write_no_audit_rows(desk):
     resp = client.post('/api/notifications/due/ack', json={'ids': []})
     assert resp.status_code in (200, 204, 400)
     assert _count(app, AuditLog) == before
+
+
+# ---------------------------------------------------------------------------
+# S-002/S-003 — one business fact, one authoritative record per class
+# ---------------------------------------------------------------------------
+
+def test_login_writes_one_audit_row_and_one_activity_row(desk):
+    app, client, tmp_path = desk
+    client.post('/logout')
+    with app.app_context():
+        AuditLog.query.delete()
+        ActivityEvent.query.delete()
+        db.session.commit()
+    resp = client.post('/login', data={
+        'username': 'LogAdmin', 'password': 'log-admin-pass-123',
+    })
+    assert resp.status_code == 302
+    actions = _audit_actions(app)
+    login_audits = [a for a in actions if 'login' in a]
+    assert login_audits == ['auth.login'], (
+        'one login must produce exactly one semantic audit row, '
+        f'got {actions}'
+    )
+    with app.app_context():
+        logins = ActivityEvent.query.filter_by(category='login').all()
+        assert len(logins) == 1
+        assert logins[0].result == 'success'
+
+
+def test_business_create_still_writes_activity_row(desk):
+    app, client, _ = desk
+    with app.app_context():
+        if not ClientCategory.query.filter_by(name='General').first():
+            db.session.add(ClientCategory(name='General'))
+            db.session.commit()
+        ActivityEvent.query.delete()
+        AuditLog.query.delete()
+        db.session.commit()
+    resp = client.post('/add_client', data={
+        'name': 'POLICY TEST CLIENT', 'code': 'PTC1',
+        'category': 'General', 'opening_balance': '0',
+    }, follow_redirects=True)
+    assert resp.status_code == 200
+    with app.app_context():
+        created = ActivityEvent.query.filter_by(category='create').all()
+        assert any(e.entity_type == 'Client' for e in created), (
+            'a new client must still produce its create audit row'
+        )
+        # The http.* mirror row must be gone: the activity row is the record.
+        assert not AuditLog.query.filter(AuditLog.action.like('http.%')).all()

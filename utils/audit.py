@@ -7,6 +7,23 @@ def _actor_name(user):
     return (getattr(user, 'username', None) or '').strip() or None
 
 
+def _note_audit_coverage():
+    """Mark this request as having real audit coverage (storage program S-002).
+
+    A semantic ``audit_log`` row (``auth.login``, ``account.transaction.*``,
+    ``export.*``, …) is the authoritative record of the operation; the generic
+    ``http.*`` row ``app/hooks.py`` writes for every mutating request would be
+    a duplicate, so the hook skips it when this flag is set.  Uncovered
+    endpoints keep the ``http.*`` safety-net row.  Best-effort.
+    """
+    try:
+        from flask import g, has_request_context
+        if has_request_context():
+            g.ams_audit_covered = True
+    except Exception:
+        pass
+
+
 def audit_log(user, action, details=None, extra=None):
     """
     Single-store audit logging. Always records the acting username.
@@ -47,6 +64,7 @@ def audit_log(user, action, details=None, extra=None):
             connection = request_session.connection()
             if connection.connection.driver_connection.in_transaction:
                 request_session.add(row)
+                _note_audit_coverage()
                 return
         from sqlalchemy.orm import Session
         with Session(bind) as s:
@@ -61,6 +79,7 @@ def audit_log(user, action, details=None, extra=None):
                 s.execute(_text('PRAGMA busy_timeout = 1500'))
             s.add(row)
             s.commit()
+            _note_audit_coverage()
     except Exception:
         # Audit rows are diagnostic, never authoritative; a locked or missing
         # audit table must not affect the user's request.

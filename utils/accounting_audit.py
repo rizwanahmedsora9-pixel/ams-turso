@@ -74,4 +74,13 @@ def record_accounting_audit(
         reason=(str(reason).strip()[:500] if reason else None),
     )
     db.session.add(row)
+    # Class-A financial audit committed with the mutation is authoritative
+    # coverage for this request (storage program S-002): the generic http.*
+    # audit row would only duplicate it.
+    try:
+        from flask import g as _g
+        if has_request_context():
+            _g.ams_audit_covered = True
+    except Exception:
+        pass
     return row

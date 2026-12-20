@@ -193,6 +193,10 @@ def log_event(task, event, detail=''):
         at=pk_model_now(),
         detail=(detail or '')[:300],
     ))
+    # Module event trail = this request's audit coverage (storage program S-002):
+    # the generic http.* audit row would duplicate it.
+    from app.services.activity_capture import note_audit_coverage
+    note_audit_coverage()
 
 
 # ---------------------------------------------------------------------------

@@ -39,6 +39,10 @@ def api_login_required(view):
 def log(row, action, detail=''):
     db.session.add(PaymentPromiseEvent(promise=row, action=action, detail=detail[:500],
                                        by_user=current_user.username, at=pk_model_now()))
+    # Module event trail = this request's audit coverage (storage program S-002):
+    # the generic http.* audit row would duplicate it.
+    from app.services.activity_capture import note_audit_coverage
+    note_audit_coverage()
 
 
 def parse_due(value):
