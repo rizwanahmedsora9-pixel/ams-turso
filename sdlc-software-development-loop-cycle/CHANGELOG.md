@@ -11,6 +11,13 @@ update_triggers: every change to the app
 
 Newest at top. Append-only — never rewrite or delete entries.
 
+## CHG-0018 — 2026-12-20 — docs/tooling
+
+- **Summary:** Storage program Phase-5 preview package completed — with **zero deletions**. New SELECT-only `tools/cleanup_preview.py` re-measures the exact CLN-001…CLN-006 cleanup predicates (heartbeat telemetry rows, generic `http.*` rows, aged page-view/non-view rows, ended sessions, derived-mirror update rows) against any database; measured on the 2026-12-16 production snapshot: 16,480 + 2,709 + 1,942 = **21,131 rows ≈ 3.6 MB immediately recoverable**, while CLN-003/004/005 are honest no-ops at snapshot time (nothing old enough yet; rolling retention now enforces those windows). `SDLC/DATABASE_CLEANUP_HISTORY.md` records the measured counts, frozen predicates, and the execution runbook (backup → live re-preview → per-CLN delete → `VACUUM` → verify). Execution still awaits explicit per-CLN owner approval.
+- **Files touched:** `tools/cleanup_preview.py`, `SDLC/DATABASE_CLEANUP_HISTORY.md`
+- **Docs updated:** `SDLC/{CHANGELOG,TEST_RESULTS}.md`, `SDLC/10_CHANGELOG.md`, `CHANGELOG.md`, `SDLC_LOOP_LOG.md`
+- **Author:** AI agent (Arena)
+
 ## CHG-0017 — 2026-12-20 — feat
 
 - **Summary:** Storage program Phase 6 — database storage monitoring for the 500 MB lifetime budget. New `app/services/storage_monitor.py`: read-only size probe over both DB files, threshold classification (300 MB warning · 350 MB archive review · 400 MB high · 425 MB critical), month-over-month growth and top-5 tables (via `dbstat`, best-effort), and a once-a-day **file** snapshot (`storage_health_snapshot.json` next to the DB — zero DB rows per check, per the program's monitoring rule). The `/admin/` dashboard gained a storage badge (size / 500 MB, ~30-day growth) plus automatic warning/CRITICAL banners at the thresholds; `tools/maintenance.py storage-status` prints the same report as JSON. Monitoring only ever *recommends* the approval-gated cleanup previews — it never deletes anything. 4 new tests (`tests/test_storage_monitor.py`).

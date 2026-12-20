@@ -128,6 +128,27 @@ threshold-crossing size (monkeypatched).
 **Result:** JSON size report on a throwaway DB (`2.5 MB, level ok`) — CLI
 works end-to-end.  Policy suite re-run after the change: `13 passed`.
 
+## TR-2026-12-20-7 · Phase-5 cleanup preview tool (SELECT-only)
+
+**Command:** `.venv/bin/python tools/cleanup_preview.py --db "old data bases/AMS_FULL_20261216-080313.amsdb"`
+**Result:** exact per-CLN counts (also cross-checked against an independent
+read-only probe — identical): CLN-001 16,480 heartbeat rows (2026-11-19 →
+2026-12-16); CLN-002 2,709 generic `http.*` rows (top actions recorded);
+CLN-003 0; CLN-004 0; CLN-005 0 ended>90d (34 + 25 open rows excluded by
+predicate); CLN-006 1,942 derived-only rows with 1 mixed row spared and 20
+samples emitted.  **Nothing was deleted** — the tool contains SELECT
+statements only.  Recorded in `DATABASE_CLEANUP_HISTORY.md` with frozen
+predicates and the execution runbook.
+
+## TR-2026-12-20-8 · Full suite after Phase 6 + preview tooling
+
+**Command:** `.venv/bin/python -m pytest tests/ -q`
+**Result:** `2 failed, 327 passed, 4 skipped in 973.58s (0:16:13)`
+
+327 = 310 baseline + 13 policy tests + 4 storage-monitor tests.  The 2
+failures are the same pre-existing missing-fixture pair as every baseline
+run.  **No regressions from Phase 6 or the preview tooling.**
+
 ---
 
 ## Planned regression matrix (PHASE 4 — to be executed after Phase 3 changes)
@@ -152,3 +173,4 @@ works end-to-end.  Policy suite re-run after the change: `13 passed`.
 
 - 2026-12-18 · Baselines TR-1…TR-3 recorded (310 passed / 2 pre-existing fails / 4 skipped; self-check 25/25) · arena/62046501-amsv6 · (initial)
 - 2026-12-20 · Phase-3 verification TR-2026-12-20-1…5 recorded (policy suite 13 passed; self-check 25/25 per commit; targeted regressions green; full suite 323 passed / same 2 pre-existing fails / 4 skipped) · arena/62046501-amsv6 · (Phase 3 commits)
+- 2026-12-20 · Phase-6 + Phase-5-preview verification TR-2026-12-20-6…8 recorded (storage monitor 4 passed; cleanup preview tool exact counts; full suite 327 passed / same 2 pre-existing fails / 4 skipped) · arena/62046501-amsv6 · (this commit)

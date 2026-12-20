@@ -103,6 +103,69 @@
 
 ---
 
+## Preview results — MEASURED 2026-12-20 (read-only)
+
+Executed with `tools/cleanup_preview.py` (SELECT-only) against the production
+snapshot `old data bases/AMS_FULL_20261216-080313.amsdb` (reference time =
+the snapshot's own latest timestamp, 2026-12-16 13:02).  The same tool
+re-measures the **live** database immediately before any approved execution.
+
+| CLN | Predicate (frozen) | Rows to delete (measured) | Notes |
+|---|---|---|---|
+| CLN-001 | `audit_log WHERE action='http.post.system.activity_heartbeat'` | **16,480** (2026-11-19 → 2026-12-16) | 83.6% of `audit_log`; ~2.7 MB heap + share of its indexes |
+| CLN-002 | `audit_log WHERE action LIKE 'http.%' AND action <> 'http.post.system.activity_heartbeat'` | **2,709** across 100+ actions (top: `http.post.sales.add_direct_sale` 1,022 · `add_transaction` 282 · `add_client` 218 · `add_booking` 187 · `auth.login` 40) | every listed endpoint is covered by `activity_event` create/update rows (S-002 coverage work, self-check 25/25); at execution the tool's per-action table is reviewed once more and any action with zero counterpart activity rows is frozen out |
+| CLN-003 | `activity_event WHERE category='view' AND occurred_at < now-30d` | **0** at snapshot time | nothing older than 30 days yet; the rolling `purge-logs` (S-006) enforces this window from now on — CLN-003 executes as a no-op unless rows have aged |
+| CLN-004 | `activity_event WHERE category<>'view' AND occurred_at < now-365d` | **0** at snapshot time | data span is only 27 days; same rolling-retention note |
+| CLN-005 | ended sessions `WHERE ended_at IS NOT NULL AND ended_at < now-90d` (both session tables) | **0** deletable; 34 + 25 open rows **excluded by predicate** | the S-012 sweep ends the 25 + 15 silent-open rows at their real last activity; deletions follow only after they age 90 days past `ended_at` |
+| CLN-006 | `activity_event` update rows whose `changed_json` fields ⊆ {`total`, `balance`, `balance_minor`} (JSON-subset rule; mixed rows spared) | **1,942** (1 mixed row kept) | ~0.5 MB heap; 20 sample rows printed by the tool for owner review |
+
+**Total immediately recoverable at snapshot time: 21,131 rows ≈ 3.6 MB heap**
+(CLN-001 + CLN-002 + CLN-006).  SQLite does not shrink the file on DELETE:
+after an approved deletion run, `VACUUM` in a maintenance window reclaims the
+freed pages (rebuilds the file; take the backup first — see below).
+
+## Execution runbook (per approved CLN — nothing runs without the signature above)
+
+1. **Backup:** `venv/bin/python tools/maintenance.py backup-now` (validated
+   backup + name recorded in the approval row below).
+2. **Re-preview:** `venv/bin/python tools/cleanup_preview.py` on the live DB;
+   paste the numbers into the approval row.  If a count is unexpectedly 0 or
+   wildly different from the table above, STOP and re-review.
+3. **Delete** only the approved CLN's predicate (SQL below), inside one
+   transaction, then re-run the preview and paste the after-counts.
+4. **Reclaim space** once (after the approved set, not per CLN): `VACUUM;`
+   in a maintenance window.
+5. **Verify:** `tools/logs_selfcheck.py` 25/25 + `pytest tests/ -q`; record in
+   `TEST_RESULTS.md` and append the Executed-cleanups row.
+
+Frozen predicates:
+
+```sql
+-- CLN-001
+DELETE FROM audit_log WHERE action = 'http.post.system.activity_heartbeat';
+
+-- CLN-002 (after per-action coverage re-check; add NOT IN (freeze list))
+DELETE FROM audit_log
+ WHERE action LIKE 'http.%' AND action <> 'http.post.system.activity_heartbeat';
+
+-- CLN-003 (rolling window; expect 0 unless rows aged)
+DELETE FROM activity_event WHERE category = 'view'
+ AND occurred_at < datetime('now', '-30 days');
+
+-- CLN-004 (rolling window; expect 0 unless rows aged)
+DELETE FROM activity_event WHERE category <> 'view'
+ AND occurred_at < datetime('now', '-365 days');
+
+-- CLN-005 (NEVER touches open sessions)
+DELETE FROM user_login_session
+ WHERE ended_at IS NOT NULL AND ended_at < datetime('now', '-90 days');
+DELETE FROM activity_session
+ WHERE ended_at IS NOT NULL AND ended_at < datetime('now', '-90 days');
+
+-- CLN-006: id list produced by tools/cleanup_preview.py (JSON-subset rule),
+-- deleted WHERE id IN (...); mixed rows are never in the list.
+```
+
 ## Executed cleanups
 
 *(one append per run: date, proposal ID, SQL/predicate, backup name, rows
@@ -116,8 +179,9 @@ fill this section only after explicit owner approval.)*
 | PRG-01 (task-sanctioned retention, **not** a CLN preview) | 2026-12-20 | `purge()` S-012: DELETE ended `activity_session`/`user_login_session` rows older than 90 days + END silent-7-day sessions (opt-in schedule `AMS_LOG_PURGE_AUTO=1`, default OFF; run manually in tests only) | n/a — test databases only; **no production rows touched** | production: **0**; tests: verified deletes on fixtures only | `tests/test_logging_storage_policy.py::test_purge_ends_stale_open_sessions_and_deletes_long_ended` (13/13 policy suite), `tools/logs_selfcheck.py` 25/25 | AI agent (Arena), approved by owner task brief (session cleanup >90 days explicitly sanctioned) |
 | PRG-02 (task-sanctioned bound, **not** a CLN preview) | 2026-12-20 | `_record()` S-016: DELETE `daily_db_backup_history` rows beyond newest 180 | n/a | production: **0** (feature lands with next deploy; trims on future backup runs) | `tests/test_logging_storage_policy.py::test_backup_history_is_capped_at_180_rows` | AI agent (Arena), approved by owner task brief |
 
-*All CLN-001…CLN-006 below remain **PROPOSED** — nothing deleted.  Phase 5
-preview → backup → explicit owner approval is still required for each.*
+*All CLN-001…CLN-006 remain **PROPOSED** — nothing deleted.  Their measured
+preview results and frozen predicates are in the sections above; execution
+still requires the explicit owner signature per CLN plus the backup step.*
 
 ---
 
@@ -125,3 +189,4 @@ preview → backup → explicit owner approval is still required for each.*
 
 - 2026-12-18 · Document created; CLN-001…CLN-006 previews registered (no deletions performed) · arena/62046501-amsv6 · (initial)
 - 2026-12-20 · PRG-01/PRG-02 recorded: task-sanctioned retention mechanics landed in code (90-day ended-session retention, 180-row backup-history cap); zero production rows deleted · arena/62046501-amsv6 · commits `094399c`, `b74476b`
+- 2026-12-20 · Phase-5 preview package completed: exact measured counts for CLN-001…CLN-006 (read-only `tools/cleanup_preview.py` against the 2026-12-16 snapshot — 16,480 + 2,709 + 1,942 = 21,131 rows ≈ 3.6 MB immediately recoverable; CLN-003/004/005 honest no-ops at snapshot time), frozen predicates + backup/re-preview/VACUUM execution runbook added · arena/62046501-amsv6 · (this commit)
