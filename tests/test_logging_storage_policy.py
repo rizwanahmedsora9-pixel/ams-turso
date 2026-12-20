@@ -313,6 +313,28 @@ def test_page_views_skip_assets_but_keep_document_downloads(desk):
     )
 
 
+# ---------------------------------------------------------------------------
+# S-009 — every activity row carries the request correlation id
+# ---------------------------------------------------------------------------
+
+def test_activity_rows_carry_request_id(desk):
+    app, client, _ = desk
+    with app.app_context():
+        if not ClientCategory.query.filter_by(name='General').first():
+            db.session.add(ClientCategory(name='General'))
+            db.session.commit()
+        ActivityEvent.query.delete()
+        db.session.commit()
+    client.post('/add_client', data={
+        'name': 'S009 CLIENT', 'code': 'S009C',
+        'category': 'General', 'opening_balance': '0',
+    }, follow_redirects=True)
+    with app.app_context():
+        row = ActivityEvent.query.filter_by(action='create:Client').one()
+        assert row.request_id, 'activity rows must be linkable to their request'
+        assert len(row.request_id) == 12
+
+
 def test_business_create_still_writes_activity_row(desk):
     app, client, _ = desk
     with app.app_context():

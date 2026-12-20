@@ -220,6 +220,10 @@ def register_hooks(app):
         request._log_started_at = time.time()
         from flask import g as _g
         _g.ams_request_started_at = request._log_started_at
+        # S-009: one correlation id per request, stamped onto every activity
+        # row written while it runs (activity_capture._request_id()).
+        import uuid as _uuid
+        _g.ams_request_id = _uuid.uuid4().hex[:12]
 
     @app.after_request
     def _stamp_response_status(response):

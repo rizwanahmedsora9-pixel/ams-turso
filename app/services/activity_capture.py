@@ -182,8 +182,9 @@ def _request_id():
     rid = getattr(g, 'ams_request_id', None)
     if rid:
         return rid
-    # errors.py installs the reference code; reuse it when present so a 500 in
-    # the Error tab and the activity row share one id.
+    # Legacy hook: an error handler may install its own reference code so a
+    # 500 page and the activity row share one id.  Normal requests get theirs
+    # from _request_log_start (S-009).
     rid = getattr(g, 'ams_error_reference', None)
     try:
         g.ams_request_id = rid or None
