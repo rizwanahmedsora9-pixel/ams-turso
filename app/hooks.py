@@ -126,6 +126,24 @@ _PERMISSION_EXEMPT_ENDPOINTS = frozenset({
     'activity_heartbeat', 'system.activity_heartbeat',
 })
 
+# Mutating endpoints that are pure technical telemetry and must never leave a
+# permanent audit_log row (storage program S-001).  These endpoints only touch
+# the caller's own presence/theme state or mark an alarm as *shown*; every one
+# is matched by its short (un-namespaced) endpoint name so both
+# ``activity_heartbeat`` and ``system.activity_heartbeat`` forms are covered.
+# The presence heartbeat itself remains an upsert of the caller's session row
+# (no inserts) — this list only stops the generic ``http.post.*`` audit row
+# that used to wrap every beat (83.6% of all audit_log rows measured on the
+# 2026-12-16 production snapshot).
+_TECHNICAL_POST_ENDPOINTS = frozenset({
+    # presence beat — upserts activity_session + user_login_session only
+    'activity_heartbeat',
+    # personal UI theme preference
+    'ui_theme_preference_api', 'api_ui_theme', 'ui_theme',
+    # due-reminder "alarm was shown" acknowledgement (alerted_at timestamp)
+    'api_notifications_due_ack', 'notifications_due_ack',
+})
+
 def register_hooks(app):
     from flask import jsonify, flash, redirect, url_for, session
     from flask_login import current_user
@@ -281,6 +299,12 @@ def register_hooks(app):
                 return response
             endpoint = request.endpoint or ''
             if endpoint in ('login', 'logout', 'static'):
+                return response
+            # Technical telemetry endpoints never earn a permanent audit row
+            # (storage program S-001): heartbeat beats, theme preference and
+            # alarm-shown acks only update the caller's own lightweight state.
+            short_endpoint = endpoint.rsplit('.', 1)[-1] if endpoint else ''
+            if short_endpoint in _TECHNICAL_POST_ENDPOINTS:
                 return response
             who = None
             try:
