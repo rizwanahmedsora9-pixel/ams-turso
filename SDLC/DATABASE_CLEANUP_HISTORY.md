@@ -178,13 +178,28 @@ fill this section only after explicit owner approval.)*
 |---|---|---|---|---|---|---|
 | PRG-01 (task-sanctioned retention, **not** a CLN preview) | 2026-12-20 | `purge()` S-012: DELETE ended `activity_session`/`user_login_session` rows older than 90 days + END silent-7-day sessions (opt-in schedule `AMS_LOG_PURGE_AUTO=1`, default OFF; run manually in tests only) | n/a — test databases only; **no production rows touched** | production: **0**; tests: verified deletes on fixtures only | `tests/test_logging_storage_policy.py::test_purge_ends_stale_open_sessions_and_deletes_long_ended` (13/13 policy suite), `tools/logs_selfcheck.py` 25/25 | AI agent (Arena), approved by owner task brief (session cleanup >90 days explicitly sanctioned) |
 | PRG-02 (task-sanctioned bound, **not** a CLN preview) | 2026-12-20 | `_record()` S-016: DELETE `daily_db_backup_history` rows beyond newest 180 | n/a | production: **0** (feature lands with next deploy; trims on future backup runs) | `tests/test_logging_storage_policy.py::test_backup_history_is_capped_at_180_rows` | AI agent (Arena), approved by owner task brief |
+| **CLN-001** | 2026-12-20 | `DELETE FROM audit_log WHERE action='http.post.system.activity_heartbeat'` | `backup_20261220_192120` (53,194,752 B, integrity ok, sha256 recorded) + `instance/*.bak-20261220` | **18,582** (preview 18,582 — exact match; span 2026-11-19 → 2026-12-20) | after-preview `rows: 0` | owner (PA account `mirzazain90`) via approved runbook |
+| **CLN-002** | 2026-12-20 | `DELETE FROM audit_log WHERE action IN (...)` — the 22 verified-covered `http.*` actions only (freeze-list rule) | same | **2,577** (preview 2,874 total; 297-row tail kept by design: report runs, reminder posts, rare endpoints = only historical trace) | after-preview shows exactly the intended 297-row tail (reports 98+15, reminders 10, rare actions) | owner via runbook |
+| **CLN-003** | 2026-12-20 | `DELETE FROM activity_event WHERE category='view' AND occurred_at < now-30d` | same | **434** (preview 444; the 10-row difference = SQLite UTC `datetime('now')` vs PKT-stored timestamps rounding window — those 10 were removed minutes later by the same day's `log_purge` run: `activity_event: 10`) | after-preview 10 → 0 after the daily purge | owner via runbook |
+| **CLN-004** | 2026-12-20 | `DELETE FROM activity_event WHERE category<>'view' AND occurred_at < now-365d` | same | **0** (preview 0 — nothing old enough) | after-preview 0 | owner via runbook |
+| **CLN-005** | 2026-12-20 | `DELETE … WHERE ended_at IS NOT NULL AND ended_at < now-90d` (both session tables) | same | **0 + 0** (preview 0 deletable; 42 + 33 open rows excluded by predicate) | after-preview unchanged; the 19:21 `log_purge` run's S-012 sweep ENDed 17 + 26 silent sessions at their real last activity (ending ≠ deleting) | owner via runbook |
+| **CLN-006** | 2026-12-20 | JSON-subset rule: `update:Material`/`update:Account` rows whose `changed_json` fields ⊆ {`total`,`balance`,`balance_minor`} | same | **2,082** (preview 2,082; 4 mixed rows spared) | after-preview `rows: 0`, `kept_mixed_rows: 4` | owner via runbook |
+
+**Production execution summary (2026-12-20, account `mirzazain90`):**
+23,675 rows deleted in the approved run (+10 residue by the daily purge).
+`VACUUM`: **53.0 MB → 44.1 MB** (−8.9 MB).  Post-run `storage-status`:
+44.3 MB / 500 MB = **8.9% of the lifetime budget, level: ok**.  Business
+counts verified unchanged before/after (users 7, clients 218, direct sales
+1,042, payments 246, entries 2,232).  Post-cleanup daily run also created
+validated backup `ams_db_2026-12-21_002215.db`.  Rollback remains available:
+`maintenance.py restore backup_20261220_192120 --confirm` or the
+`.bak-20261220` copies.
 
 *All CLN-001…CLN-006 were **APPROVED by the owner on 2026-12-20** (chat:
-“I WANT ALL UNNECCESSARY REMOVE DATA”) — see the Approvals section below.
-Execution runs on the production server per
-[PRODUCTION_CLEANUP_RUNBOOK.md](PRODUCTION_CLEANUP_RUNBOOK.md); until the
-before/after counts are pasted into Executed cleanups, the executions remain
-pending.*
+“I WANT ALL UNNECCESSARY REMOVE DATA”) — see the Approvals section below —
+and **EXECUTED on 2026-12-20** on the production server (account
+`mirzazain90`) per [PRODUCTION_CLEANUP_RUNBOOK.md](PRODUCTION_CLEANUP_RUNBOOK.md).
+Before/after counts are recorded in Executed cleanups.*
 
 ## Approvals — 2026-12-20 (owner, chat)
 
@@ -200,3 +215,4 @@ pending.*
 - 2026-12-20 · PRG-01/PRG-02 recorded: task-sanctioned retention mechanics landed in code (90-day ended-session retention, 180-row backup-history cap); zero production rows deleted · arena/62046501-amsv6 · commits `094399c`, `b74476b`
 - 2026-12-20 · Phase-5 preview package completed: exact measured counts for CLN-001…CLN-006 (read-only `tools/cleanup_preview.py` against the 2026-12-16 snapshot — 16,480 + 2,709 + 1,942 = 21,131 rows ≈ 3.6 MB immediately recoverable; CLN-003/004/005 honest no-ops at snapshot time), frozen predicates + backup/re-preview/VACUUM execution runbook added · arena/62046501-amsv6 · (this commit)
 - 2026-12-20 · **Owner APPROVED all six CLN items** (chat: “I WANT ALL UNNECCESSARY REMOVE DATA”) + daily purge `AMS_LOG_PURGE_AUTO=1`; server-side execution runbook written (`PRODUCTION_CLEANUP_RUNBOOK.md`, incl. CLN-002 verified-covered action list with the report/reminder tail kept as the only historical trace). Execution pending on the production server — before/after counts to be recorded in Executed cleanups · arena/0f6ca10a-amsv6 · (this commit)
+- 2026-12-20 · **CLN-001…CLN-006 EXECUTED on production** (account `mirzazain90`, per the single-block runbook): 23,675 rows deleted (18,582 + 2,577 + 434 + 0 + 0 + 2,082) with backup `backup_20261220_192120` in hand; VACUUM 53.0 → 44.1 MB; storage-status 8.9% of budget, level ok; business counts unchanged; after-preview confirms zeros (297-row CLN-002 tail kept by design; 10-row time-rounding residue swept by the same day's log_purge). Full before/after evidence in the Executed cleanups table · arena/118a5b48-amsv6 · (this commit)
