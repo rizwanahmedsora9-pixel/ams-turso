@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from datetime import datetime
 
 from flask import g, has_request_context, request, session as flask_session
@@ -65,6 +66,61 @@ _IGNORED_COLUMNS = {
 _SECRET_COLUMNS = {'password_hash', 'password_plain', 'client_ledger_qr_token_hash',
                    'client_ledger_qr_token_salt', 'google_client_secret',
                    'google_refresh_token', 'google_access_token', 'code_hash'}
+
+# --------------------------------------------------------------------------
+# System-generated changes that are NOT business edits (storage program S-004)
+# --------------------------------------------------------------------------
+# Derived mirror columns: rebuildable aggregates whose changes are already
+# covered by the authoritative rows (Entry ledger, AccountTransaction, the
+# payment itself).  A change whose field set is a SUBSET of these is pure
+# derived-state noise; any accompanying real field change still logs fully.
+_DERIVED_MIRRORS = {
+    'Material': frozenset({'total'}),                      # _rebuild_material_totals()
+    'Account': frozenset({'balance', 'balance_minor'}),    # ledger sums / auto-reconcile
+}
+
+# Bill-identity columns rewritten by the system when a temporary invoice
+# number becomes the permanent bill number.
+_IDENTITY_FIELDS = frozenset({'bill_no', 'source_bill_no', 'auto_bill_no', 'manual_bill_no'})
+_NORMALIZED_BILL_RE = re.compile(r'^(SB-[A-Z0-9]{1,7}-\d+|MB NO\.\d+)$')
+_TEMP_INVOICE_RE = re.compile(r'^INV-\d{8,}$')
+
+
+def _is_system_generated(entity_name, changed, before, after):
+    """True when an update diff is machine bookkeeping, not a user edit.
+
+    Two measured noise classes from the 2026-12-16 production snapshot
+    (~3,600 rows / 36 days, 22% of all activity_event rows):
+
+    1. derived-mirror flips — ``Material.total`` (1,438), ``Account.balance``
+       (505): fully rebuildable from authoritative rows;
+    2. temp-invoice -> final-bill identity rewrites (908): the before value is
+       the auto-generated ``INV-<timestamp>`` stamp and the after value is the
+       permanent ``SB-<NS>-<n>`` / ``MB NO.<n>`` number — the relink step of
+       the same business action that already logged its create rows.
+
+    A genuine renumber between two permanent bill numbers (or any edit that
+    touches a non-derived field) is NEVER suppressed.
+    """
+    fields = {c['field'] for c in changed}
+    if not fields:
+        return False
+    mirror = _DERIVED_MIRRORS.get(entity_name)
+    if mirror and fields <= mirror:
+        return True
+    if fields <= _IDENTITY_FIELDS:
+        def _norm(value):
+            return bool(value) and bool(_NORMALIZED_BILL_RE.match(str(value).strip()))
+
+        def _temp(value):
+            return bool(value) and bool(_TEMP_INVOICE_RE.match(str(value).strip()))
+
+        pairs = [(before.get(c['field']), after.get(c['field'])) for c in changed]
+        return bool(pairs) and all(
+            b is not None and a is not None and _temp(b) and _norm(a)
+            for b, a in pairs
+        )
+    return False
 
 
 def _audited_specs():
@@ -345,6 +401,8 @@ def _stage_one(obj, spec, kind, buf):
                 })
         if not changed:
             return  # dirty in name only (e.g. a loaded collection) — nothing to log
+        if _is_system_generated(type(obj).__name__, changed, before, after):
+            return  # derived mirror / identity normalization — not a business edit
 
     # A "soft delete" is an UPDATE that only flips a status flag.  An operator
     # looking for "who deleted this" means the suspend, not the earlier edit, so

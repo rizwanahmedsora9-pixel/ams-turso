@@ -17,10 +17,13 @@ import pytest
 
 from app import create_app
 from models import (
+    Account,
     ActivityEvent,
     ActivitySession,
     AuditLog,
     ClientCategory,
+    Entry,
+    Material,
     db,
 )
 
@@ -148,6 +151,98 @@ def test_logout_writes_one_audit_row_one_activity_row_and_ends_presence(desk):
         # ever (measured 25/25 unended on the 2026-12-16 snapshot).
         still_open = ActivitySession.query.filter_by(ended_at=None).count()
         assert still_open < open_before, 'logout must end the presence row'
+
+
+# ---------------------------------------------------------------------------
+# S-004 — derived mirrors and identity normalization are not audit events
+# ---------------------------------------------------------------------------
+
+def test_derived_mirror_updates_write_no_activity_rows(desk):
+    app, client, _ = desk
+    with app.app_context():
+        mat = Material(code='PT-M1', name='POLICY TEST MATERIAL')
+        acc = Account(name='POLICY TEST ACC', category='cash',
+                      account_type='cash', is_active=True, balance=100.0)
+        db.session.add_all([mat, acc])
+        db.session.commit()
+        mat_id, acc_id = mat.id, acc.id
+        ActivityEvent.query.delete()
+        db.session.commit()
+    # ORM capture only stages inside a request context — wrap the mutation.
+    with app.test_request_context():
+        mat = db.session.get(Material, mat_id)
+        mat.total = 42.5
+        acc = db.session.get(Account, acc_id)
+        acc.balance = 55.0
+        acc.balance_minor = 5500
+        db.session.commit()
+    assert _count(app, ActivityEvent) == 0, (
+        'Material.total / Account.balance are derived mirrors — no audit rows'
+    )
+
+
+def test_real_field_edit_still_writes_activity_row(desk):
+    app, client, _ = desk
+    with app.app_context():
+        mat = Material(code='PT-M2', name='POLICY TEST MATERIAL 2')
+        db.session.add(mat)
+        db.session.commit()
+        mat_id = mat.id
+        ActivityEvent.query.delete()
+        db.session.commit()
+    with app.test_request_context():
+        mat = db.session.get(Material, mat_id)
+        mat.name = 'POLICY TEST MATERIAL 2 RENAMED'
+        # A derived flip in the same flush must not swallow the real edit.
+        mat.total = 7.5
+        db.session.commit()
+        rows = ActivityEvent.query.filter_by(action='update:Material').all()
+        assert len(rows) == 1
+        assert 'name' in (rows[0].changed_json or '')
+
+
+def test_identity_normalization_rewrite_writes_no_activity_row(desk):
+    app, client, _ = desk
+    with app.app_context():
+        e = Entry(bill_no='INV-20260101120000', source_bill_no='INV-20260101120000',
+                  client='POLICY TEST', material='Cement', qty=1,
+                  transaction_type='SALE')
+        db.session.add(e)
+        db.session.commit()
+        e_id = e.id
+        ActivityEvent.query.delete()
+        db.session.commit()
+    with app.test_request_context():
+        # The system re-stamps a temporary invoice number to the final bill
+        # number — the relink step of the same sale, not a user edit.
+        e = db.session.get(Entry, e_id)
+        e.bill_no = 'SB-SL-9001'
+        e.source_bill_no = 'SB-SL-9001'
+        db.session.commit()
+    assert _count(app, ActivityEvent) == 0, (
+        'temp-invoice -> final-bill normalization is not a business edit'
+    )
+
+
+def test_genuine_bill_renumber_still_writes_activity_row(desk):
+    app, client, _ = desk
+    with app.app_context():
+        e = Entry(bill_no='SB-SL-100', source_bill_no='SB-SL-100',
+                  client='POLICY TEST', material='Cement', qty=1,
+                  transaction_type='SALE')
+        db.session.add(e)
+        db.session.commit()
+        e_id = e.id
+        ActivityEvent.query.delete()
+        db.session.commit()
+    with app.test_request_context():
+        # A real renumber between two permanent bill numbers stays audited.
+        e = db.session.get(Entry, e_id)
+        e.bill_no = 'SB-SL-101'
+        e.source_bill_no = 'SB-SL-101'
+        db.session.commit()
+        rows = ActivityEvent.query.filter_by(action='update:Entry').all()
+        assert len(rows) == 1, 'genuine renumbering must stay audited'
 
 
 def test_business_create_still_writes_activity_row(desk):
