@@ -119,6 +119,36 @@ Where the results live:
 - `instance/logs/` — `full_db_import started/finished ... elapsed=` lines let
   you see how long an import really took.
 
+## 7. Scheduled maintenance (PA Tasks / cron)
+
+Background workers never run inside the web process (`wsgi.py` keeps
+`AMS_ENABLE_BACKGROUND_WORKERS` unset).  Daily work runs from a scheduled
+task instead — PythonAnywhere **Tasks** tab (or any cron), once a day:
+
+    cd ~/ams && venv/bin/python tools/maintenance.py backup-daily
+
+That single command creates today's database file (outside `instance/`),
+emails it per Settings, and applies retention to the backup folder.
+
+**Log-retention purge (storage program S-006) — approval-gated.**
+The activity/audit tables otherwise grow without bound
+(`SDLC/DATABASE_STORAGE_AUDIT.md`).  The purge step is implemented but
+**off by default**: deleting rows older than the retention windows
+(views 30 days / non-view events 365 days / ended sessions 90 days) is a
+Phase-5 historical cleanup and requires explicit owner approval recorded in
+`SDLC/DATABASE_CLEANUP_HISTORY.md`.  After that approval, enable it in one
+of two ways:
+
+* add `AMS_LOG_PURGE_AUTO=1` to the task's environment — `backup-daily`
+  then runs the purge at the end of each daily run (result under
+  `log_purge`), or
+* schedule a separate task: `venv/bin/python tools/maintenance.py purge-logs`
+  (windows tunable via `AMS_LOG_RETENTION_DAYS`,
+  `AMS_LOG_VIEW_RETENTION_DAYS`, `AMS_LOG_SESSION_RETENTION_DAYS`).
+
+The purge never touches financial audit tables (`accounting_audit_log`,
+`cash_flow_*_audit`) or any business record.
+
 ## Hard rules (see DEPLOY_SAFETY.md)
 
 - Never run `pytest`, smoke journeys or audit harnesses on PA.

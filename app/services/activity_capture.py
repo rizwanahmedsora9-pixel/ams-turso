@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from datetime import datetime
 
 from flask import g, has_request_context, request, session as flask_session
@@ -65,6 +66,67 @@ _IGNORED_COLUMNS = {
 _SECRET_COLUMNS = {'password_hash', 'password_plain', 'client_ledger_qr_token_hash',
                    'client_ledger_qr_token_salt', 'google_client_secret',
                    'google_refresh_token', 'google_access_token', 'code_hash'}
+
+# --------------------------------------------------------------------------
+# System-generated changes that are NOT business edits (storage program S-004)
+# --------------------------------------------------------------------------
+# Derived mirror columns: rebuildable aggregates whose changes are already
+# covered by the authoritative rows (Entry ledger, AccountTransaction, the
+# payment itself).  A change whose field set is a SUBSET of these is pure
+# derived-state noise; any accompanying real field change still logs fully.
+_DERIVED_MIRRORS = {
+    'Material': frozenset({'total'}),                      # _rebuild_material_totals()
+    'Account': frozenset({'balance', 'balance_minor'}),    # ledger sums / auto-reconcile
+}
+
+# Bill-identity columns rewritten by the system when a temporary invoice
+# number becomes the permanent bill number.
+_IDENTITY_FIELDS = frozenset({'bill_no', 'source_bill_no', 'auto_bill_no', 'manual_bill_no'})
+_NORMALIZED_BILL_RE = re.compile(r'^(SB-[A-Z0-9]{1,7}-\d+|MB NO\.\d+)$')
+_TEMP_INVOICE_RE = re.compile(r'^INV-\d{8,}$')
+
+# Pure static assets: never worth a page-view bucket (S-010).
+_ASSET_EXTENSIONS = frozenset({
+    'ico', 'png', 'svg', 'css', 'js', 'map', 'woff', 'woff2', 'ttf', 'eot',
+    'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif',
+})
+
+
+def _is_system_generated(entity_name, changed, before, after):
+    """True when an update diff is machine bookkeeping, not a user edit.
+
+    Two measured noise classes from the 2026-12-16 production snapshot
+    (~3,600 rows / 36 days, 22% of all activity_event rows):
+
+    1. derived-mirror flips — ``Material.total`` (1,438), ``Account.balance``
+       (505): fully rebuildable from authoritative rows;
+    2. temp-invoice -> final-bill identity rewrites (908): the before value is
+       the auto-generated ``INV-<timestamp>`` stamp and the after value is the
+       permanent ``SB-<NS>-<n>`` / ``MB NO.<n>`` number — the relink step of
+       the same business action that already logged its create rows.
+
+    A genuine renumber between two permanent bill numbers (or any edit that
+    touches a non-derived field) is NEVER suppressed.
+    """
+    fields = {c['field'] for c in changed}
+    if not fields:
+        return False
+    mirror = _DERIVED_MIRRORS.get(entity_name)
+    if mirror and fields <= mirror:
+        return True
+    if fields <= _IDENTITY_FIELDS:
+        def _norm(value):
+            return bool(value) and bool(_NORMALIZED_BILL_RE.match(str(value).strip()))
+
+        def _temp(value):
+            return bool(value) and bool(_TEMP_INVOICE_RE.match(str(value).strip()))
+
+        pairs = [(before.get(c['field']), after.get(c['field'])) for c in changed]
+        return bool(pairs) and all(
+            b is not None and a is not None and _temp(b) and _norm(a)
+            for b, a in pairs
+        )
+    return False
 
 
 def _audited_specs():
@@ -120,8 +182,9 @@ def _request_id():
     rid = getattr(g, 'ams_request_id', None)
     if rid:
         return rid
-    # errors.py installs the reference code; reuse it when present so a 500 in
-    # the Error tab and the activity row share one id.
+    # Legacy hook: an error handler may install its own reference code so a
+    # 500 page and the activity row share one id.  Normal requests get theirs
+    # from _request_log_start (S-009).
     rid = getattr(g, 'ams_error_reference', None)
     try:
         g.ams_request_id = rid or None
@@ -345,6 +408,8 @@ def _stage_one(obj, spec, kind, buf):
                 })
         if not changed:
             return  # dirty in name only (e.g. a loaded collection) — nothing to log
+        if _is_system_generated(type(obj).__name__, changed, before, after):
+            return  # derived mirror / identity normalization — not a business edit
 
     # A "soft delete" is an UPDATE that only flips a status flag.  An operator
     # looking for "who deleted this" means the suspend, not the earlier edit, so
@@ -484,6 +549,9 @@ def _write_rows(rows):
                 [{k: v for k, v in row.items() if k in _INSERT_FIELDS} for row in payload],
             )
             s.commit()
+        # Rows actually persisted -> this request has real audit coverage and
+        # the generic http.* audit row would only duplicate them (S-002).
+        note_audit_coverage()
     except Exception:
         LOG.debug('activity: could not persist %d event(s)', len(payload), exc_info=True)
         _note_drop(len(payload))
@@ -507,6 +575,23 @@ def _note_drop(count):
     """Remember that events were lost, so the UI can say so instead of lying."""
     try:
         g.ams_activity_dropped = int(getattr(g, 'ams_activity_dropped', 0)) + int(count)
+    except Exception:
+        pass
+
+
+def note_audit_coverage():
+    """Mark this request as having real audit coverage (storage program S-002).
+
+    When ORM capture or an explicit log_event persisted rows for a request, the
+    generic ``http.post.<endpoint>`` audit row written by ``app/hooks.py`` is a
+    pure duplicate of richer data (payloads, field diffs, semantic actions), so
+    the hook skips it.  Uncovered mutating endpoints keep the ``http.*`` row as
+    a safety net — accountability is never weakened.  Best-effort, exactly like
+    the rest of this module.
+    """
+    try:
+        if has_request_context():
+            g.ams_audit_covered = True
     except Exception:
         pass
 
@@ -622,6 +707,11 @@ def log_page_view(path, label, *, username=None, user_id=None, commit_now=True):
         return False
     if path.startswith('/static') or path.startswith('/api/') or path.startswith('/c/'):
         return False
+    # S-010: a font, icon, stylesheet, script or image fetch is not a page
+    # view even when it comes from a routable path (photos, QR renders...).
+    # pdf/csv are NOT in this list — document downloads are deliberate hits.
+    if '.' in path and path.rsplit('.', 1)[-1].lower() in _ASSET_EXTENSIONS:
+        return False
     if path.startswith('/import_export/jobs/') or path.endswith('/heartbeat'):
         return False
     # One bucket write per (tab, path) per 45 s.  Without this every single GET
@@ -705,11 +795,18 @@ def _upsert_bucket(minute, user_id, username, path, label):
 
 
 def purge(retention_days_events=365, retention_days_views=30, retention_days_sessions=90):
-    """Delete old activity rows.  Called from tools/maintenance.py."""
+    """Delete old activity rows.  Called from tools/maintenance.py.
+
+    Retention covers: page-view buckets (>views_days), non-view activity rows
+    (>events_days), ended session rows in activity_session AND
+    user_login_session (>sessions_days — S-012).  It never touches audit_log
+    or any financial audit table.  Returns delete counts plus, since S-012,
+    how many never-closed sessions the sweep ended.
+    """
     from datetime import timedelta
 
     now = pk_model_now()
-    removed = {'activity_event': 0, 'activity_session': 0}
+    removed = {'activity_event': 0, 'activity_session': 0, 'user_login_session': 0}
     bind = db.session.get_bind()
     try:
         with SASession(bind) as s:
@@ -728,9 +825,47 @@ def purge(retention_days_events=365, retention_days_views=30, retention_days_ses
                 {'cut': now - timedelta(days=int(retention_days_sessions))},
             )
             removed['activity_session'] += res.rowcount or 0
+            # S-012: user_login_session follows the same retention.  Its
+            # username/user_id are denormalised onto every activity_event row,
+            # so historical accountability does not depend on these rows.
+            res = s.execute(
+                db.text('DELETE FROM user_login_session WHERE ended_at IS NOT NULL AND ended_at < :cut'),
+                {'cut': now - timedelta(days=int(retention_days_sessions))},
+            )
+            removed['user_login_session'] += res.rowcount or 0
             s.commit()
     except Exception:
         LOG.warning('activity: purge failed', exc_info=True)
+
+    # ---- S-012: end sessions that never signed out ------------------------
+    # A closed or crashed browser sends neither close_presence() nor logout,
+    # so its rows would sit "open" forever.  END (not delete) anything silent
+    # 7+ days, stamped with its real last activity: online-users and the
+    # timeout logic key off ended_at and keep working.  No per-row audit —
+    # class-D bookkeeping; the live timeout path logs what matters when it
+    # matters.
+    stale_ended = {}
+    try:
+        stale_before = now - timedelta(days=7)
+        with SASession(bind) as s:
+            res = s.execute(
+                db.text('UPDATE activity_session '
+                        'SET ended_at = COALESCE(last_heartbeat_at, first_seen_at), visible = 0 '
+                        'WHERE ended_at IS NULL AND COALESCE(last_heartbeat_at, first_seen_at) < :stale'),
+                {'stale': stale_before},
+            )
+            stale_ended['activity_session'] = res.rowcount or 0
+            res = s.execute(
+                db.text('UPDATE user_login_session '
+                        'SET ended_at = COALESCE(last_seen_at, created_at) '
+                        'WHERE ended_at IS NULL AND COALESCE(last_seen_at, created_at) < :stale'),
+                {'stale': stale_before},
+            )
+            stale_ended['user_login_session'] = res.rowcount or 0
+            s.commit()
+    except Exception:
+        LOG.warning('activity: stale-session sweep failed', exc_info=True)
+    removed['stale_ended'] = stale_ended
     return removed
 
 

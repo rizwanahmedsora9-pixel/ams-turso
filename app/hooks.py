@@ -126,6 +126,24 @@ _PERMISSION_EXEMPT_ENDPOINTS = frozenset({
     'activity_heartbeat', 'system.activity_heartbeat',
 })
 
+# Mutating endpoints that are pure technical telemetry and must never leave a
+# permanent audit_log row (storage program S-001).  These endpoints only touch
+# the caller's own presence/theme state or mark an alarm as *shown*; every one
+# is matched by its short (un-namespaced) endpoint name so both
+# ``activity_heartbeat`` and ``system.activity_heartbeat`` forms are covered.
+# The presence heartbeat itself remains an upsert of the caller's session row
+# (no inserts) — this list only stops the generic ``http.post.*`` audit row
+# that used to wrap every beat (83.6% of all audit_log rows measured on the
+# 2026-12-16 production snapshot).
+_TECHNICAL_POST_ENDPOINTS = frozenset({
+    # presence beat — upserts activity_session + user_login_session only
+    'activity_heartbeat',
+    # personal UI theme preference
+    'ui_theme_preference_api', 'api_ui_theme', 'ui_theme',
+    # due-reminder "alarm was shown" acknowledgement (alerted_at timestamp)
+    'api_notifications_due_ack', 'notifications_due_ack',
+})
+
 def register_hooks(app):
     from flask import jsonify, flash, redirect, url_for, session
     from flask_login import current_user
@@ -202,6 +220,10 @@ def register_hooks(app):
         request._log_started_at = time.time()
         from flask import g as _g
         _g.ams_request_started_at = request._log_started_at
+        # S-009: one correlation id per request, stamped onto every activity
+        # row written while it runs (activity_capture._request_id()).
+        import uuid as _uuid
+        _g.ams_request_id = _uuid.uuid4().hex[:12]
 
     @app.after_request
     def _stamp_response_status(response):
@@ -280,7 +302,17 @@ def register_hooks(app):
             if path.startswith('/static') or path.startswith('/import_export/jobs/'):
                 return response
             endpoint = request.endpoint or ''
-            if endpoint in ('login', 'logout', 'static'):
+            # Skip-list matches both the bare and the namespaced endpoint name
+            # (S-003): Flask reports ``auth.login`` / ``auth.logout``, so the
+            # old ``in ('login', 'logout', 'static')`` check never matched and
+            # every login earned a duplicate http.post.auth.login row.
+            short_endpoint = endpoint.rsplit('.', 1)[-1] if endpoint else ''
+            if short_endpoint in ('login', 'logout', 'static'):
+                return response
+            # Technical telemetry endpoints never earn a permanent audit row
+            # (storage program S-001): heartbeat beats, theme preference and
+            # alarm-shown acks only update the caller's own lightweight state.
+            if short_endpoint in _TECHNICAL_POST_ENDPOINTS:
                 return response
             who = None
             try:
@@ -300,24 +332,35 @@ def register_hooks(app):
                         text = f'{text} {marker}'
                     tagged.append((cat, text))
                 session['_flashes'] = tagged
-            if endpoint in ('logout', 'auth.logout'):
-                try:
-                    from app.services.presence import close_presence
-                    close_presence(session.pop('ams_sid', None))
-                    from app.services.activity_capture import log_event
-                    log_event(
-                        'login', 'logout', result='logout', module='auth',
-                        summary=f'{who} signed out',
-                    )
-                except Exception:
-                    pass
+            # Logout logging is owned by utils.sessions.close_login_session
+            # (semantic audit row + activity row + presence close, all with the
+            # actor and sid still readable).  The old hook branch here never
+            # ran — logout_user() anonymises current_user before after_request,
+            # so the who-check above had already returned — and when it could
+            # have run it popped a sid that close_login_session had already
+            # consumed (S-003).  Removed to keep exactly one owner per fact.
             if 200 <= int(response.status_code or 0) < 400:
-                from utils.audit import audit_log
-                audit_log(
-                    current_user,
-                    f'http.{method.lower()}.{endpoint or "unknown"}',
-                    f'path={path} status={response.status_code}',
+                # Storage program S-002: the generic http.<method>.<endpoint>
+                # row is only a safety net for mutating endpoints that have NO
+                # other audit coverage.  When this request already produced
+                # richer records — activity_event CRUD rows (payloads + field
+                # diffs), a semantic audit_log row (auth.*, account.*,
+                # export.*, …), a class-A accounting audit row, or a tracking
+                # module event row — the http.* row would be a pure duplicate
+                # and is skipped.  Covered endpoints measured on the
+                # 2026-12-16 snapshot: sales, bookings, payments, GRN, masters,
+                # accounts, imports/exports, wipes, tenants, terms, auth.
+                from flask import g as _g
+                covered = (
+                    getattr(_g, 'ams_audit_covered', False)
                 )
+                if not covered:
+                    from utils.audit import audit_log
+                    audit_log(
+                        current_user,
+                        f'http.{method.lower()}.{endpoint or "unknown"}',
+                        f'path={path} status={response.status_code}',
+                    )
         except Exception:
             pass
         return response

@@ -125,10 +125,14 @@ def record_heartbeat(user, *, path=None, title=None, visible=True, idle_sec=0):
 
 def _mirror_to_login_session(sid, now, last_input, visible):
     bind = db.session.get_bind()
+    # NOTE: sqlalchemy ``text()`` binds ``:named`` parameters only — SQLite's
+    # ``?`` placeholders are driver-level and silently raised here (the old
+    # tuple-parameter form made every mirror update a no-op inside the
+    # ``except``).  Keep named params for any raw SQL in this module.
     sql = (
-        'UPDATE user_login_session SET last_active_at = ?, activity_state = ?, '
-        'last_seen_at = CASE WHEN last_seen_at IS NULL OR last_seen_at < ? THEN ? ELSE last_seen_at END '
-        'WHERE sid = ? AND ended_at IS NULL'
+        'UPDATE user_login_session SET last_active_at = :now, activity_state = :state, '
+        'last_seen_at = CASE WHEN last_seen_at IS NULL OR last_seen_at < :now THEN :now ELSE last_seen_at END '
+        'WHERE sid = :sid AND ended_at IS NULL'
     )
     state = classify(now, now if visible else None, last_input, visible)[0]
     try:
@@ -136,7 +140,7 @@ def _mirror_to_login_session(sid, now, last_input, visible):
             if bind.dialect.name == 'sqlite':
                 from sqlalchemy import text as _text
                 s.execute(_text('PRAGMA busy_timeout = 250'))
-            s.execute(db.text(sql), (now, state, now, now, sid))
+            s.execute(db.text(sql), {'now': now, 'state': state, 'sid': sid})
             s.commit()
     except Exception:
         LOG.debug('presence: login-session mirror skipped', exc_info=True)
@@ -174,9 +178,15 @@ def close_presence(sid):
     bind = db.session.get_bind()
     try:
         with SASession(bind) as s:
+            if bind.dialect.name == 'sqlite':
+                from sqlalchemy import text as _text
+                s.execute(_text('PRAGMA busy_timeout = 250'))
+            # Named params only — ``?`` placeholders never bound in text()
+            # (see _mirror_to_login_session note); this UPDATE silently
+            # no-op'd before the S-003 fix, so presence rows never ended.
             s.execute(
-                db.text('UPDATE activity_session SET ended_at = ?, visible = 0 WHERE activity_sid = ?'),
-                (_now(), sid),
+                db.text('UPDATE activity_session SET ended_at = :e, visible = 0 WHERE activity_sid = :sid'),
+                {'e': _now(), 'sid': sid},
             )
             s.commit()
     except Exception:

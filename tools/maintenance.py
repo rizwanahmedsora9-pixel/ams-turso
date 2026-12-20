@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -37,6 +38,36 @@ from app.services.maintenance import (
 from app.services import daily_backup as daily
 
 
+def _auto_log_purge():
+    """Optional end-of-day log retention (storage program S-006).
+
+    OFF by default: deleting rows older than the retention windows is a
+    Phase-5 historical cleanup and needs the owner's explicit approval
+    (SDLC/DATABASE_CLEANUP_HISTORY.md).  Set ``AMS_LOG_PURGE_AUTO=1`` only
+    after that approval; the windows come from the same env vars the
+    ``purge-logs`` subcommand uses.  Never touches financial audit tables.
+    """
+    if os.environ.get("AMS_LOG_PURGE_AUTO", "0").strip() != "1":
+        return None
+    from app.services.activity_capture import purge
+
+    events_days = int(os.environ.get("AMS_LOG_RETENTION_DAYS", "365"))
+    views_days = int(os.environ.get("AMS_LOG_VIEW_RETENTION_DAYS", "30"))
+    sessions_days = int(os.environ.get("AMS_LOG_SESSION_RETENTION_DAYS", "90"))
+    return {
+        "removed": purge(
+            retention_days_events=events_days,
+            retention_days_views=views_days,
+            retention_days_sessions=sessions_days,
+        ),
+        "retention": {
+            "events_days": events_days,
+            "views_days": views_days,
+            "sessions_days": sessions_days,
+        },
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Safe AMS backup and storage maintenance")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -51,6 +82,7 @@ def main() -> int:
     daily_run.add_argument("--no-email", action="store_true", help="save the file without emailing it")
     sub.add_parser("daily-status", help="print the daily backup folder and files as JSON")
     sub.add_parser("status", help="print storage and backup health as JSON")
+    sub.add_parser("storage-status", help="print DB size, thresholds and growth as JSON (read-only)")
     sub.add_parser("cleanup-temp", help="remove only stale maintenance-owned temp paths")
     purge_logs = sub.add_parser(
         "purge-logs",
@@ -81,10 +113,21 @@ def main() -> int:
                 result = create_backup(app, reason="manual-cli")
             elif args.command == "backup-daily":
                 result = daily.run_daily_backup(app, force=args.force, send_email=not args.no_email)
+                # Storage program S-006: optional end-of-day log retention.
+                # OFF by default — deleting rows older than the retention
+                # windows is a Phase-5 cleanup and needs explicit owner
+                # approval (SDLC/DATABASE_CLEANUP_HISTORY.md).  Set
+                # AMS_LOG_PURGE_AUTO=1 only after that approval.
+                purge_result = _auto_log_purge()
+                if purge_result is not None:
+                    result["log_purge"] = purge_result
             elif args.command == "daily-status":
                 result = daily.status_snapshot(app)
             elif args.command == "status":
                 result = maintenance_status(app)
+            elif args.command == "storage-status":
+                from app.services.storage_monitor import storage_status
+                result = storage_status()
             elif args.command == "cleanup-temp":
                 result = {"removed": cleanup_owned_temp(app)}
             elif args.command == "purge-logs":
