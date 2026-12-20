@@ -85,6 +85,12 @@ _IDENTITY_FIELDS = frozenset({'bill_no', 'source_bill_no', 'auto_bill_no', 'manu
 _NORMALIZED_BILL_RE = re.compile(r'^(SB-[A-Z0-9]{1,7}-\d+|MB NO\.\d+)$')
 _TEMP_INVOICE_RE = re.compile(r'^INV-\d{8,}$')
 
+# Pure static assets: never worth a page-view bucket (S-010).
+_ASSET_EXTENSIONS = frozenset({
+    'ico', 'png', 'svg', 'css', 'js', 'map', 'woff', 'woff2', 'ttf', 'eot',
+    'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif',
+})
+
 
 def _is_system_generated(entity_name, changed, before, after):
     """True when an update diff is machine bookkeeping, not a user edit.
@@ -699,6 +705,11 @@ def log_page_view(path, label, *, username=None, user_id=None, commit_now=True):
     if (request.method or '').upper() not in ('GET',):
         return False
     if path.startswith('/static') or path.startswith('/api/') or path.startswith('/c/'):
+        return False
+    # S-010: a font, icon, stylesheet, script or image fetch is not a page
+    # view even when it comes from a routable path (photos, QR renders...).
+    # pdf/csv are NOT in this list — document downloads are deliberate hits.
+    if '.' in path and path.rsplit('.', 1)[-1].lower() in _ASSET_EXTENSIONS:
         return False
     if path.startswith('/import_export/jobs/') or path.endswith('/heartbeat'):
         return False

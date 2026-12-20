@@ -290,6 +290,29 @@ def test_purge_ends_stale_open_sessions_and_deletes_long_ended(desk):
         assert UserLoginSession.query.filter_by(sid='s012-stale-login').one().ended_at is not None
 
 
+# ---------------------------------------------------------------------------
+# S-010 — page-view buckets: assets are not views, document downloads are
+# ---------------------------------------------------------------------------
+
+def test_page_views_skip_assets_but_keep_document_downloads(desk):
+    app, client, _ = desk
+    from app.services.activity_capture import log_page_view
+
+    with app.test_request_context('/assets/logo.png'):
+        assert log_page_view('/assets/logo.png', 'logo') is False
+    with app.test_request_context('/fonts/naskh.woff2'):
+        assert log_page_view('/fonts/naskh.woff2', 'font') is False
+    with app.test_request_context('/reports/daily.pdf'):
+        assert log_page_view('/reports/daily.pdf', 'report') is True
+    with app.test_request_context('/export/ledger.csv'):
+        assert log_page_view('/export/ledger.csv', 'ledger export') is True
+    with app.app_context():
+        buckets = ActivityEvent.query.filter_by(category='view').count()
+    assert buckets == 2, (
+        'asset fetches must not create buckets; pdf/csv hits must'
+    )
+
+
 def test_business_create_still_writes_activity_row(desk):
     app, client, _ = desk
     with app.app_context():
