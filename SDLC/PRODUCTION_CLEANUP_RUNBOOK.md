@@ -5,10 +5,21 @@
 > server via console commands, automatic daily purge enabled afterwards.
 > Predicates and safety rules: [DATABASE_CLEANUP_HISTORY.md](DATABASE_CLEANUP_HISTORY.md).
 
-**Target:** PythonAnywhere console, project `~/ams`, main database
-`~/ams/instance/ahmed_cement_v44_fresh.db` (plus `instance/ams_tracking.db`).
+**Target:** PythonAnywhere console — the project directory is wherever you
+cloned the repo (example below: `~/ams`; on account `mirzazain90` the repo
+lives at `/home/mirzazain90` and every `~/ams` prefix below simply becomes
+that directory — the commands use relative `instance/...` paths on purpose).
+Main database `<project>/instance/ahmed_cement_v44_fresh.db` (plus
+`instance/ams_tracking.db`).  `wsgi.py` resolves the DB relative to its own
+folder, so no path editing is needed wherever the project lives.
 **When:** quiet hours — no one clicking in the app. Total downtime-free, but
 keep it to a few minutes.
+
+**Console environment note:** do **not** export `APP_DB_PATH` to a hardcoded
+path that may not exist on your account (e.g. `~/ams/...` when the project is
+actually at `~`).  With the variable unset, `wsgi.py`/`constants.py` resolve
+`<project>/instance/...` automatically; a wrong export silently points the
+tools at (or creates) an empty database.
 
 ---
 
@@ -24,15 +35,29 @@ automatically at boot.)
 
 ## STEP 1 — Console setup + backups
 
-Open a **PA Bash console**:
+Open a **PA Bash console** in the project directory (where you cloned the
+repo), and make sure the virtualenv exists (DEPLOY_PA.md §2 —
+`python3 -m venv venv` + `venv/bin/pip install -r requirements.txt` if you
+have not created it yet):
 
 ```bash
-cd ~/ams
-export APP_DB_PATH="$HOME/ams/instance/ahmed_cement_v44_fresh.db"
+cd <project>          # e.g. cd ~/ams   — or just cd ~ if you cloned there
+unset APP_DB_PATH     # let wsgi.py's folder-relative resolution take over
 cp instance/ahmed_cement_v44_fresh.db instance/ahmed_cement_v44_fresh.db.bak-20261220
 cp instance/ams_tracking.db instance/ams_tracking.db.bak-20261220
 venv/bin/python tools/maintenance.py backup-now
+venv/bin/python - <<'PY'
+import sqlite3
+con = sqlite3.connect('instance/ahmed_cement_v44_fresh.db')
+for t in ('user','client','direct_sale','payment','audit_log','activity_event'):
+    try: print(t, con.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0])
+    except Exception as e: print(t, 'ERR', e)
+PY
 ```
+
+The last block is a **safety check**: it must print your real row counts
+(clients/sales/payments above zero) before any deletion.  If it prints
+zeros/errors, STOP — you are pointing at the wrong file.
 
 Note the backup path printed by the last command. Restore is always possible:
 
@@ -154,9 +179,10 @@ remains in CLN-002), `storage-status` shows a smaller size and `level: ok`.
 
 ## STEP 6 — Enable the automatic daily purge (approved)
 
-Edit the scheduled task (**Tasks** tab) to:
+Edit the scheduled task (**Tasks** tab) to (adjust the directory to where
+the project lives):
 
-    cd ~/ams && AMS_LOG_PURGE_AUTO=1 venv/bin/python tools/maintenance.py backup-daily
+    cd <project> && AMS_LOG_PURGE_AUTO=1 venv/bin/python tools/maintenance.py backup-daily
 
 From then on, aged page views (30 d), aged non-view rows (365 d) and ended
 sessions (90 d) are removed automatically every day — business data and all
