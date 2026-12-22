@@ -1,7 +1,7 @@
 ---
 title: Product Requirements Document (reverse-engineered)
-doc_version: 1.0.0
-last_updated: 2026-12-10
+doc_version: 1.0.1
+last_updated: 2026-12-22
 owner: UNVERIFIED (shop owner = de facto product owner, INFERRED)
 status: living
 update_triggers: feature/requirement/scope change
@@ -60,6 +60,8 @@ activity; sidebar customization; Urdu bilingual receipts/ledgers. `VERIFIED`
 Google OAuth columns exist in `settings` but no active flow (`UNVERIFIED:` intent);
 module_template feature pack disabled (`utils/module_loader.py:52`).
 
+**In progress (add-on, not yet user-visible):** offline entry on phones with a Turso delivery inbox; pilot = payment promise (ADR-0007, F-134). Build step 3 of 6 is done (connection layer and table definition); `/api/sync` and the PWA layer follow.
+
 ## 5. Features (summary — full catalog in 04_FEATURE_CATALOG.md)
 
 Key user stories with acceptance criteria:
@@ -76,6 +78,7 @@ Key user stories with acceptance criteria:
 | US-008 | As operator, my held sale survives a break | draft payload resume: `/direct_sales/hold` → `/hold/<id>/resume` |
 | US-009 | As auditor, I detect vanished money | `/system_report` detects deleted receivable, orphan receipt, paid-without-receipt (`CHANGELOG_AMSV6.md` §AMS-2026-1119-01) |
 | US-010 | As mobile user, I scan a QR to view my ledger | `/c/<token>` public page w/ signed token, no login (`_client_ledger_qr.py:362`) |
+| US-011 | As counter or field staff with weak signal, I enter a payment promise on my phone while offline and it reaches the ERP when the connection returns | **PLANNED** (build steps 4-5, ADR-0007): entry is queued on the phone with a client-generated tag; syncs on the browser `online` event and a Sync Now button; resending never duplicates (`client_uuid` UNIQUE); badges `Online` / `Offline (Queued: N)` / `Syncing...`. Built so far (step 3): Turso connection layer + `sync_inbox`; `tests/test_offline_sync_*.py` |
 
 ## 6. Functional requirements (pointer)
 
@@ -95,6 +98,7 @@ traceability: [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md).
 
 - Single store, single company, PKR currency (`settings.currency` default PKR).
 - Host constraint: PythonAnywhere free tier = 1 worker, network filesystem (journal DELETE) — `DEPLOY_PA.md`.
+- Offline add-on constraints: no background threads in the web process, outbound internet only to allow-listed hosts (`*.turso.io` is allowed on free accounts), one web app only (so the add-on lives inside this app) - ADR-0007.
 - No CI: releases are zips verified by `MANIFEST_SHA256.txt` — `BUILD_INFO.txt`.
 - Default admin credentials `Admin / Admin@fbm12345` documented for first boot and must be changed — `LOCAL_RUN.md`, `app/services/schema.py:1292`.
 
@@ -108,6 +112,7 @@ traceability: [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md).
 
 Flask 3 / Flask-Login / Flask-SQLAlchemy / SQLAlchemy 2 / Werkzeug / openpyxl / segno core;
 optional PDF (weasyprint stack), pandas, cryptography — see [11_TECH_STACK](11_TECH_STACK_AND_DEPENDENCIES.md).
+Offline-sync add-on: `requests` + Turso (hosted, https) - [ADR-0007](adr/0007-offline-sync-turso-inbox-addon.md).
 
 ## 11. Open Questions (for a human)
 
@@ -121,9 +126,11 @@ optional PDF (weasyprint stack), pandas, cryptography — see [11_TECH_STACK](11
 8. `UNVERIFIED:` Test fixture `AMS_FULL_20261116-044312.amsdb` — removed intentionally?
 9. `INFERRED:` What is the target for the 2 failing full-DB import tests — fix tests or restore fixture?
 10. `UNVERIFIED:` Any planned mobile/offline use beyond ARM install notes?
+11. Offline add-on (owner to answer in build step 4; also answers item 10 in part): post into the ERP inside `/api/sync` or by a manual "Post pending" button? How should promises whose due time has already passed be treated when they sync? How is the audit row recorded (`app/hooks.py` is outside the approved edit list)?
 
 ## Change History (append-only)
 
 | Date | Change | By | Related CHANGELOG entry |
 |------|--------|----|-------------------------|
 | 2026-12-10 | PRD reverse-engineered from code, release metadata, plans | AI agent (Arena) | CHG-0001 |
+| 2026-12-22 | Added in-progress offline-entry add-on: scope paragraph, US-011, constraints, dependency, open question 11 | AI agent (Arena) | CHG-0019 |

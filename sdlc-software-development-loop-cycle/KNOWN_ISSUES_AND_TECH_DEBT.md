@@ -1,7 +1,7 @@
 ---
 title: Known Issues and Tech Debt
-doc_version: 1.0.5
-last_updated: 2026-12-16
+doc_version: 1.0.6
+last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
 update_triggers: bug/debt found or resolved
@@ -27,6 +27,8 @@ Append-only. When resolved, move the row to §Resolved (keep the ID; never delet
 | KI-010 | LOW | `module_template` example pack ships enabled=False but still in tree (confusing) | `module_template.py` | move to `docs/examples/` |
 | KI-011 | MED | Root has 40+ working docs (FIXES/PLAN/AUDIT) with no index; discovery burden | repo listing | index in 21_ROADMAP or root README |
 | KI-012 | LOW | Google OAuth columns unused | `models/core.py:119–124` | confirm intent (Open Q2) |
+| KI-017 | MED | Offline-sync add-on is only partly built (step 3 of 6: connection layer, no routes or pages) and its Turso client has **never run against a live Turso database** (tested against a fake server written from the published protocol; named `:param` statements are likewise unproven live, the add-on itself uses positional `?`) | `blueprints/offline_sync/`, ADR-0007 | owner runs `python tools/turso_check.py` on PythonAnywhere; build steps 4-6 |
+| KI-018 | LOW | The five packages added to `requirements-lock.txt` for `requests` were verified on Python 3.11 only (offline-sync tests and the full suite pass with them; the file header says Python 3.13) | `requirements-lock.txt` | re-verify on the 3.13 runtime next time the lock is regenerated |
 
 ## Resolved (keep IDs; append resolution note)
 
@@ -47,3 +49,4 @@ Append-only. When resolved, move the row to §Resolved (keep the ID; never delet
 | 2026-12-16 | KI-015 resolved: account payment edit timestamp drift / `00:00` reset | AI agent (Arena) | CHG-0011 |
 | 2026-12-16 | KI-016 logged: `app/services/entry_seq.py` stamps duplicate `entry_seq` on batched multi-row inserts in one commit | AI agent (Arena) | CHG-0012 |
 | 2026-12-16 | KI-016 resolved: per-flush `session.info` high-water cache prevents duplicate `entry_seq` in batched inserts | AI agent (Arena) | CHG-0013 |
+| 2026-12-22 | KI-017 and KI-018 logged (offline add-on partial and not yet run live; lock pins verified on 3.11 only) | AI agent (Arena) | CHG-0019 |

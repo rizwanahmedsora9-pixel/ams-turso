@@ -1,7 +1,7 @@
 ---
 title: Developer Onboarding
-doc_version: 1.0.0
-last_updated: 2026-12-10
+doc_version: 1.0.1
+last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
 update_triggers: setup/command/convention change
@@ -50,6 +50,7 @@ Optional extras: `requirements-pdf.txt` (PDF receipts), `-crypto` (encrypted bac
 ```
 app/                 framework side: create_app, hooks, blueprints (11 groups), services (96), migrations
 blueprints/          auto-discovered feature packs (tasker, accounts, import_export, …)
+blueprints/offline_sync/  offline-entry + Turso add-on (dormant unless TURSO_* env vars are set; ADR-0007)
 models/              SQLAlchemy models (2 binds) — 18 files
 utils/               audit, money, module_loader, pkg_wire, sessions, …
 full_db_sync/        stdlib snapshot engine (.amsdb)
@@ -84,3 +85,4 @@ FIXES-*.md, *_PLAN.md, DEPLOY_*.md      root-level working docs (evidence source
 | Date | Change | By | Related CHANGELOG entry |
 |------|--------|----|-------------------------|
 | 2026-12-10 | Onboarding guide written; commands verified in session | AI agent (Arena) | CHG-0001 |
+| 2026-12-22 | Folder guide lists blueprints/offline_sync/ | AI agent (Arena) | CHG-0019 |

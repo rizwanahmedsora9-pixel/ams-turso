@@ -1,7 +1,7 @@
 ---
 title: Decisions (ADR Index)
-doc_version: 1.0.1
-last_updated: 2026-12-16
+doc_version: 1.0.2
+last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
 update_triggers: new ADR
@@ -21,6 +21,7 @@ with a new numbered ADR and note the supersession here.
 | [0004](adr/0004-module-loader-feature-packs.md) | Auto-discovered feature packs with MODULE_CONFIG | Accepted (backfilled) | INFERRED |
 | [0005](adr/0005-wipe-table-classification.md) | Classified wipe registry (unknown tables abort) | Accepted (backfilled) | INFERRED |
 | [0006](adr/0006-booking-cancellation-returned-allocation.md) | Preserve active sale allocations when cancelling returned booked quantity | Accepted | 2026-12-16 |
+| [0007](adr/0007-offline-sync-turso-inbox-addon.md) | Offline entry add-on with a Turso inbox (`sync_inbox`), `requests` driver, no new ERP table | Accepted | 2026-12-22 |
 
 ## Change History (append-only)
 
@@ -28,3 +29,4 @@ with a new numbered ADR and note the supersession here.
 |------|--------|----|-------------------------|
 | 2026-12-10 | Index created | AI agent (Arena) | CHG-0001 |
 | 2026-12-16 | Linked ADR-0006 for preservation of active sale allocations | AI agent (Arena) | CHG-0010 |
+| 2026-12-22 | Linked ADR-0007 (offline-sync add-on, Turso inbox) | AI agent (Arena) | CHG-0019 |

@@ -1,0 +1,266 @@
+"""A tiny stand-in for a Turso database, for the offline-sync tests.
+
+It speaks "Hrana over HTTP" (``POST /v2/pipeline``) on a random port of this
+machine and keeps its data in a temporary SQLite file, so the real HTTP client
+in ``blueprints/offline_sync/db.py`` can be tested end to end with no internet
+and no Turso account.
+
+It is written from the protocol description (libsql docs/HTTP_V2_SPEC.md and
+HRANA_3_SPEC.md), NOT from the client code, and it is strict: a malformed
+request gets HTTP 400, so a client mistake shows up as a failing test.
+
+Test knobs:
+    fake.requests_seen      every POST received (path, headers, parsed JSON)
+    fake.queue_response()   answer the next POST with a canned status/body
+    fake.delay              seconds to wait before answering (timeout tests)
+"""
+from __future__ import annotations
+
+import base64
+import json
+import sqlite3
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+class BadRequest(Exception):
+    """The client sent something the protocol does not allow."""
+
+
+class SqlFailure(Exception):
+    def __init__(self, message, code):
+        super().__init__(message)
+        self.message, self.code = message, code
+
+
+# ------------------------------------------------------------- values ----
+def _decode_value(value):
+    if not isinstance(value, dict):
+        raise BadRequest("a value must be an object with a type")
+    kind = value.get("type")
+    if kind == "null":
+        return None
+    if kind == "integer":
+        if not isinstance(value.get("value"), str):
+            raise BadRequest("integer value must be a string")
+        return int(value["value"])
+    if kind == "float":
+        number = value.get("value")
+        if isinstance(number, bool) or not isinstance(number, (int, float)):
+            raise BadRequest("float value must be a number")
+        return float(number)
+    if kind == "text":
+        if not isinstance(value.get("value"), str):
+            raise BadRequest("text value must be a string")
+        return value["value"]
+    if kind == "blob":
+        data = value.get("base64")
+        if not isinstance(data, str):
+            raise BadRequest("blob needs a base64 string")
+        return base64.b64decode(data + "=" * (-len(data) % 4))
+    raise BadRequest(f"unknown value type {kind!r}")
+
+
+def _encode_value(value):
+    if value is None:
+        return {"type": "null"}
+    if isinstance(value, int):
+        return {"type": "integer", "value": str(value)}
+    if isinstance(value, float):
+        return {"type": "float", "value": value}
+    if isinstance(value, str):
+        return {"type": "text", "value": value}
+    if isinstance(value, (bytes, bytearray)):
+        return {"type": "blob", "base64": base64.b64encode(bytes(value)).decode().rstrip("=")}
+    raise AssertionError(f"cannot encode {type(value)}")
+
+
+# --------------------------------------------------------- the server ----
+class FakeTurso:
+    def __init__(self, db_path, token="test-token"):
+        self.db_path = str(db_path)
+        self.token = token
+        self.requests_seen = []
+        self.delay = 0.0
+        self._canned = []
+        self._httpd = None
+        self._thread = None
+        self.port = None
+
+    # -- lifecycle ----------------------------------------------------------
+    def start(self):
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args):  # keep test output quiet
+                pass
+
+            def _send(self, status, body: bytes, content_type="application/json", headers=None):
+                self.send_response(status)
+                self.send_header("Content-Type", content_type)
+                for name, value in (headers or {}).items():
+                    self.send_header(name, value)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                if self.path == "/v2":
+                    self._send(200, b"{}")
+                else:
+                    self._send(404, b'{"error":"not found"}')
+
+            def do_POST(self):
+                raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                seen = {"path": self.path, "headers": {k.lower(): v for k, v in self.headers.items()}, "json": None}
+                try:
+                    seen["json"] = json.loads(raw)
+                except ValueError:
+                    pass
+                outer.requests_seen.append(seen)
+                if outer.delay:
+                    time.sleep(outer.delay)
+                if outer._canned:
+                    status, body, content_type, headers = outer._canned.pop(0)
+                    return self._send(status, body, content_type, headers)
+                if self.path != "/v2/pipeline":
+                    return self._send(404, b'{"error":"not found"}')
+                if seen["headers"].get("authorization") != f"Bearer {outer.token}":
+                    return self._send(401, b'{"error":"Unauthorized: `The JWT is invalid`"}')
+                try:
+                    reply = outer._run_pipeline(seen["json"])
+                except BadRequest as exc:
+                    return self._send(400, json.dumps({"message": str(exc), "code": "BAD_REQUEST"}).encode())
+                self._send(200, json.dumps(reply).encode())
+
+        self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self._httpd.server_address[1]
+        self._thread = threading.Thread(target=lambda: self._httpd.serve_forever(poll_interval=0.02), daemon=True)
+        self._thread.start()
+        return self
+
+    def stop(self):
+        if self._httpd:
+            self._httpd.shutdown()
+            self._httpd.server_close()
+            self._thread.join(5)
+            self._httpd = None
+
+    def __enter__(self):
+        return self.start()
+
+    def __exit__(self, *exc_info):
+        self.stop()
+
+    @property
+    def url(self):
+        return f"http://127.0.0.1:{self.port}"
+
+    def queue_response(self, status, body=b"", content_type="application/json", headers=None):
+        """Answer the next POST with this instead of running it (simulates a proxy/gateway)."""
+        if isinstance(body, str):
+            body = body.encode()
+        self._canned.append((status, body, content_type, headers))
+
+    def db(self):
+        """A direct connection to the data, for assertions."""
+        return sqlite3.connect(self.db_path)
+
+    # -- protocol -----------------------------------------------------------
+    def _run_pipeline(self, body):
+        if not isinstance(body, dict) or not isinstance(body.get("requests"), list):
+            raise BadRequest("body must be an object with a 'requests' list")
+        requests = body["requests"]
+        if not requests or requests[-1].get("type") != "close":
+            raise BadRequest("this test server requires every pipeline to end with 'close'")
+        con = sqlite3.connect(self.db_path, timeout=10, isolation_level=None)  # one connection = one stream
+        try:
+            results = []
+            for request in requests:
+                kind = request.get("type")
+                try:
+                    if kind == "execute":
+                        response = {"type": "execute", "result": self._execute(con, request.get("stmt"))}
+                    elif kind == "batch":
+                        response = {"type": "batch", "result": self._batch(con, request.get("batch"))}
+                    elif kind == "close":
+                        response = {"type": "close"}
+                    else:
+                        raise BadRequest(f"unsupported request type {kind!r}")
+                    results.append({"type": "ok", "response": response})
+                except SqlFailure as failure:
+                    results.append({"type": "error", "error": {"message": failure.message, "code": failure.code}})
+            return {"baton": None, "base_url": None, "results": results}
+        finally:
+            con.close()  # an open transaction is rolled back, like a closed stream
+
+    def _execute(self, con, stmt):
+        if not isinstance(stmt, dict) or not isinstance(stmt.get("sql"), str):
+            raise BadRequest("stmt needs an 'sql' string")
+        if "args" in stmt and "named_args" in stmt:
+            raise BadRequest("use args or named_args, not both")
+        if "args" in stmt:
+            if not isinstance(stmt["args"], list):
+                raise BadRequest("args must be a list")
+            params = [_decode_value(v) for v in stmt["args"]]
+        elif "named_args" in stmt:
+            params = {}
+            for item in stmt["named_args"]:
+                if not isinstance(item, dict) or not isinstance(item.get("name"), str):
+                    raise BadRequest("named_args items need a 'name'")
+                params[item["name"].lstrip(":@$")] = _decode_value(item.get("value"))
+        else:
+            params = []
+        try:
+            cursor = con.execute(stmt["sql"], params)
+            rows = cursor.fetchall()
+        except sqlite3.Error as exc:
+            raise SqlFailure(f"SQLite error: {exc}", getattr(exc, "sqlite_errorname", "SQLITE_ERROR")) from None
+        return {
+            "cols": [{"name": d[0], "decltype": None} for d in (cursor.description or ())],
+            "rows": [[_encode_value(v) for v in row] for row in rows],
+            "affected_row_count": max(cursor.rowcount, 0),
+            "last_insert_rowid": None if cursor.lastrowid is None else str(cursor.lastrowid),
+            "rows_read": 0,
+            "rows_written": 0,
+            "query_duration_ms": 0.0,
+        }
+
+    def _batch(self, con, batch):
+        if not isinstance(batch, dict) or not isinstance(batch.get("steps"), list):
+            raise BadRequest("batch needs a 'steps' list")
+        results, errors = [], []
+
+        def holds(cond, current):
+            kind = cond.get("type")
+            if kind in ("ok", "error"):
+                step = cond.get("step")
+                if not isinstance(step, int) or not 0 <= step < current:
+                    raise BadRequest("a condition may only refer to an EARLIER step")
+                return (results[step] is not None) if kind == "ok" else (errors[step] is not None)
+            if kind == "not":
+                return not holds(cond["cond"], current)
+            if kind == "and":
+                return all(holds(c, current) for c in cond["conds"])
+            if kind == "or":
+                return any(holds(c, current) for c in cond["conds"])
+            if kind == "is_autocommit":
+                return not con.in_transaction
+            raise BadRequest(f"unknown condition {kind!r}")
+
+        for index, step in enumerate(batch["steps"]):
+            condition = step.get("condition")
+            if condition is not None and not holds(condition, index):
+                results.append(None)
+                errors.append(None)  # skipped: neither a result nor an error
+                continue
+            try:
+                results.append(self._execute(con, step.get("stmt")))
+                errors.append(None)
+            except SqlFailure as failure:
+                results.append(None)
+                errors.append({"message": failure.message, "code": failure.code})
+        return {"step_results": results, "step_errors": errors}

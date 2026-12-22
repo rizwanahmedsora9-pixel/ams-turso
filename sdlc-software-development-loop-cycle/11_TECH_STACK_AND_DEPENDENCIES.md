@@ -1,7 +1,7 @@
 ---
 title: Tech Stack and Dependencies
-doc_version: 1.0.0
-last_updated: 2026-12-10
+doc_version: 1.0.1
+last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
 update_triggers: dependency/version/stack change
@@ -21,6 +21,8 @@ update_triggers: dependency/version/stack change
 | Templates | Jinja2 | 3.1.6 |
 | Frontend | Bootstrap 5.3.0, flatpickr 4.6.13, Bootstrap Icons 1.10.0 | vendored in `static/vendor/` |
 | QR | segno | 1.6.6 |
+| HTTP client (add-on only) | requests (+ urllib3, certifi, idna, charset-normalizer) | 2.34.2 in lock (`requests>=2.31,<3`; about 3.5 MB (measured 2026-12-22 on Python 3.11) with its four dependencies) |
+| Remote DB (add-on only) | Turso (libSQL) over https, `POST /v2/pipeline` | hosted service; one table `sync_inbox` |
 | Excel | openpyxl | 3.1.5 |
 | Tests | pytest | ≥8 (`requirements-dev.txt`) |
 | Packaging | requirements files (no lock tool like poetry/pipenv) | see §2 |
@@ -31,7 +33,7 @@ No Node.js, no Docker, no CI config. `VERIFIED`
 
 | File | Purpose |
 |------|---------|
-| `requirements.txt` | minimal core (ARM/Android-safe): Flask, Flask-Login, Flask-SQLAlchemy, Werkzeug, SQLAlchemy, openpyxl, segno |
+| `requirements.txt` | minimal core (ARM/Android-safe): Flask, Flask-Login, Flask-SQLAlchemy, Werkzeug, SQLAlchemy, openpyxl, segno, requests (offline-sync add-on) |
 | `requirements-full.txt` | core + data + pdf |
 | `requirements-data.txt` | pandas-style exports (optional) |
 | `requirements-pdf.txt` | PDF receipt stack (optional) |
@@ -62,6 +64,7 @@ Ranges in `requirements.txt` = floor; `requirements-lock.txt` = tested ceiling. 
 | flatpickr | MIT | vendored 4.6.13 |
 | openpyxl | MIT | |
 | segno | BSD-3 | |
+| requests (+ urllib3, certifi, idna, charset-normalizer) | Apache-2.0 / MIT / MPL-2.0 / BSD-3 / MIT | add-on only; carries the Turso token, so keep it pinned in the lock |
 | (opt) PDF stack | mixed | heavy; not installed by default |
 | (opt) cryptography | Apache-2/BSD | for `.amsenc` backups |
 
@@ -73,3 +76,4 @@ Dependency-update process: none automated (`UNVERIFIED:` who reviews CVEs).
 | Date | Change | By | Related CHANGELOG entry |
 |------|--------|----|-------------------------|
 | 2026-12-10 | Stack + requirements files documented | AI agent (Arena) | CHG-0001 |
+| 2026-12-22 | Added requests (+4 transitive) and hosted Turso for the offline-sync add-on | AI agent (Arena) | CHG-0019 |

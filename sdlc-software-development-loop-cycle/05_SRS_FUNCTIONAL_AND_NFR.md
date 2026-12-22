@@ -1,7 +1,7 @@
 ---
 title: SRS — Functional and Non-Functional Requirements
-doc_version: 1.0.1
-last_updated: 2026-12-16
+doc_version: 1.0.2
+last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
 update_triggers: requirement change (new/changed FR or NFR)
@@ -89,6 +89,9 @@ IDs: FR-xxx functional, NFR-xxx non-functional. Traceability matrix:
 | FR-069 | Activity log + presence heartbeat | Implemented | `activity_capture.py` |
 | FR-070 | Legacy migration wizard from old spreadsheets/DB | Implemented | `migration.py`, `legacy_migration.py` |
 | FR-071 | Multi-tenant admin | **Disabled** | `permissions.py:78` (404) |
+| FR-072 | Staff can enter a payment promise on a phone while offline; it is queued on the phone with a client-generated tag and synced when back online (automatic on the `online` event, plus a Sync Now button); a repeat send never duplicates | Planned (build steps 4-5) | ADR-0007 |
+| FR-073 | Turso connection layer: settings from `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN`, thread-free https client (`execute`, `batch`, safe close), dormant when unset | Implemented (live Turso unverified) | `blueprints/offline_sync/{config,db,local_db}.py`, tests |
+| FR-074 | `sync_inbox` table (14 columns) created if missing, idempotently and in one transaction; connectivity self-check tool | Implemented (live Turso unverified) | `schema.py`, `tools/turso_check.py`, tests |
 
 ## 2. Non-functional requirements
 
@@ -104,6 +107,7 @@ IDs: FR-xxx functional, NFR-xxx non-functional. Traceability matrix:
 | NFR-008 | Testability | pytest suite, throwaway DBs, 269 green | `tests/`, 2026-12-10 run |
 | NFR-009 | Portability | core deps wheel-friendly for ARM/Android; no Node build | `requirements.txt` comments |
 | NFR-010 | Observability | rotating logs, request summaries, error reference codes | `_configure_logging`, `errors.py` |
+| NFR-011 | Secrets hygiene (offline-sync add-on) | Turso token only from env; never logged or printed; https enforced (plain http only to localhost) | `config.py`, `db.py`, `tools/turso_check.py` |
 
 `UNVERIFIED:` numeric SLOs (uptime %, p95 latency) — none defined in repo.
 
@@ -113,3 +117,4 @@ IDs: FR-xxx functional, NFR-xxx non-functional. Traceability matrix:
 |------|--------|----|-------------------------|
 | 2026-12-10 | FR/NFR set reverse-engineered (59 FR + 10 NFR) | AI agent (Arena) | CHG-0001 |
 | 2026-12-16 | Clarified booking cancellation and booked-return availability requirements | AI agent (Arena) | CHG-0010 |
+| 2026-12-22 | Added FR-072..FR-074 and NFR-011 (offline-sync add-on) | AI agent (Arena) | CHG-0019 |

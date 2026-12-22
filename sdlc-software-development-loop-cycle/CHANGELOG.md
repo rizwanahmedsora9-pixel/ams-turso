@@ -1,7 +1,7 @@
 ---
 title: Changelog (append-only, newest first)
-doc_version: 1.0.12
-last_updated: 2026-12-20
+doc_version: 1.0.13
+last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
 update_triggers: every change to the app
@@ -10,6 +10,13 @@ update_triggers: every change to the app
 # Changelog
 
 Newest at top. Append-only — never rewrite or delete entries.
+
+## CHG-0019 — 2026-12-22 — feat
+
+- **Summary:** Offline-entry add-on, build **step 3 of 6** (connection layer only; nothing user-visible yet). New auto-loaded package `blueprints/offline_sync/` (ADR-0007): `config.py` reads `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` (forgives `libsql://`, quotes and stray spaces; refuses plain http except to localhost and a token pasted into the address; never prints the token); `db.py` is a thread-free `requests` client for Turso's HTTP API (`execute`, `execute_each`, all-or-nothing `batch`, safe `close`, one client per Flask request closed by a teardown hook, plain-words errors); `local_db.py` is a SQLite-file stand-in used only by tests; `schema.py` holds the locked 14-column `sync_inbox` table (a Turso-side table, **not** an ERP table, so backups and wipes are untouched). New `tools/turso_check.py` is a 5-step PASS/FAIL connectivity check for the PythonAnywhere console (touches only its own `_selfcheck` row). `requests` added to `requirements.txt` and pinned with its four dependencies in `requirements-lock.txt`. The add-on has no routes, pages or static files yet and is dormant without Turso settings. 191 new tests (config 35, client 88, schema 43, ERP loading 8, check tool 17) run with no Turso account, against a protocol-faithful fake server; Full suite on Python 3.11: 512 passed, 9 skipped, 2 failed (both the known missing-fixture KI-001; the ERP tests are unaffected by the add-on). **Live Turso has not been exercised yet** (the owner runs the check on PythonAnywhere before step 4).
+- **Files touched:** `blueprints/offline_sync/{__init__,config,db,local_db,schema}.py`, `tools/turso_check.py`, `tests/offline_sync_fake_turso.py`, `tests/test_offline_sync_{config,db,schema,module,check_tool}.py`, `requirements.txt`, `requirements-lock.txt`
+- **Docs updated:** `{01_PRD,04_FEATURE_CATALOG,05_SRS_FUNCTIONAL_AND_NFR,06_SYSTEM_ARCHITECTURE,08_DATA_MODEL_AND_DB,11_TECH_STACK_AND_DEPENDENCIES,12_CONFIG_ENV_AND_SECRETS_MAP,13_SECURITY_AND_PRIVACY,14_TEST_STRATEGY_AND_QA,15_DEVOPS_CICD_DEPLOYMENT,17_DEVELOPER_ONBOARDING,21_ROADMAP_AND_BACKLOG,22_RISK_REGISTER,23_GLOSSARY}.md`, `REQUIREMENTS_TRACEABILITY.md`, `KNOWN_ISSUES_AND_TECH_DEBT.md`, `DECISIONS.md` + `adr/0007-offline-sync-turso-inbox-addon.md`, `CHANGELOG.md`, `SDLC_LOOP_LOG.md`, `SDLC/{03_ARCHITECTURE_DESIGN,04_DATABASE_DESIGN,07_TESTING_QA,09_OPERATIONS_RUNBOOK,10_CHANGELOG}.md`
+- **Author:** AI agent (Arena)
 
 ## CHG-0018 — 2026-12-20 — docs/tooling
 

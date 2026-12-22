@@ -1,7 +1,7 @@
 ---
 title: Data Model and Database
-doc_version: 1.0.1
-last_updated: 2026-12-16
+doc_version: 1.0.2
+last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
 update_triggers: schema/migration/table/column/index/data-lifecycle change
@@ -19,6 +19,7 @@ Measured 2026-12-10: **98 tables** = 87 main + 11 tracking.
 |------|----------------|--------|----------|
 | default | `instance/ahmed_cement_v44_fresh.db` | `APP_DB_PATH` (`app/__init__.py:48–56`, `wsgi.py:11`) | business + system (87 tables) |
 | `tracking` | `instance/ams_tracking.db` | `TRACKING_DB_PATH` (`app/__init__.py:78–82`) | Tasker, Payment Promises, Client Follow Up (11 tables) |
+| (external) | Turso database over https (not a file here) | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | ONE table, `sync_inbox`, for the offline-sync add-on (see 3a); **not** an ERP table, not in backups or wipes |
 
 - Journal: WAL by default; `DELETE` forced on PythonAnywhere (`wsgi.py:41–49`), overridable via `SQLITE_JOURNAL_MODE`.
 - Every connection: `PRAGMA foreign_keys=ON`, `busy_timeout=15000` (`app/__init__.py:275–290`).
@@ -97,6 +98,27 @@ Registry pinned by `tests/test_tracking_db.py::test_registry_matches_models`
 against `full_db_sync/tracking.py::TRACKING_TABLES`. **Design rule:** no cross-bind
 FKs; tracking rows name-snapshot masters (e.g. `client_name` not `client_id`).
 
+### 3a. External store - Turso `sync_inbox` (not one of the 87 ERP tables)
+
+Defined in `blueprints/offline_sync/schema.py` (locked with the owner, ADR-0007). It is a delivery inbox for entries typed on phones: **do not** add it to `full_wipe.py` and do not expect it in backups.
+
+| Column | Meaning |
+|--------|---------|
+| `id` | server counter, never set by the phone |
+| `client_uuid` | the phone's tag for the entry; `UNIQUE`, so a repeat send never makes a second row |
+| `entity_type` | kind of entry, e.g. `payment_promise` |
+| `payload` | the entry as JSON text (`CHECK json_valid`) |
+| `created_by` | ERP user id, filled by the server from the login |
+| `device_id` | which phone/browser sent it (troubleshooting) |
+| `created_at` / `updated_at` | when typed / last edited on the phone (UTC text `YYYY-MM-DDTHH:MM:SS.mmmZ`) |
+| `deleted_at` | set = deleted by the user; row kept |
+| `received_at` | when the server got it (database default) |
+| `status` | `pending` / `posted` / `rejected` (`CHECK`) |
+| `status_note` | why it was rejected, or remarks |
+| `posted_ref` / `posted_at` | the ERP's own reference and time once posted |
+
+Index `idx_sync_inbox_status (status, entity_type, id)` serves the pending queue. Money inside `payload` is whole paisa (`amount_minor`). The edit rule (newest `updated_at` wins, only while `pending`/`rejected`, only for the author; `posted` is locked) is implemented in build step 4.
+
 ## 4. Key invariants & money handling
 
 - **Minor units:** money columns paired `*_minor` (int paisa) alongside float — e.g.
@@ -146,3 +168,4 @@ FKs; tracking rows name-snapshot masters (e.g. `client_name` not `client_id`).
 |------|--------|----|-------------------------|
 | 2026-12-10 | Initial data-model doc from metadata dump (98 tables), migration list, lifecycle study | AI agent (Arena) | CHG-0001 |
 | 2026-12-16 | Documented cancellation lot metadata and preserved active allocation history | AI agent (Arena) | CHG-0010 |
+| 2026-12-22 | Documented external Turso table sync_inbox (section 1 row, new 3a) | AI agent (Arena) | CHG-0019 |

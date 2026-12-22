@@ -95,6 +95,10 @@ Retention: `BACKUP_RETENTION` (maintenance), `keep_days` (daily),
 | `AMS_LOG_RETENTION_DAYS` | 365 | `activity_event` non-view retention (`purge-logs`) |
 | `AMS_LOG_VIEW_RETENTION_DAYS` | 30 | `activity_event` page-view bucket retention |
 | `AMS_LOG_SESSION_RETENTION_DAYS` | 90 | ended `activity_session` rows retention |
+| `TURSO_DATABASE_URL` | unset | Turso address (`libsql://...turso.io`); with the token it switches the offline-sync add-on on |
+| `TURSO_AUTH_TOKEN` | unset | Turso access token (**secret**: WSGI file or console only, never in git or docs) |
+| `OFFLINE_SYNC_LOCAL_DB` | unset | SQLite file standing in for Turso: tests and laptops only |
+| `OFFLINE_SYNC_HTTP_TIMEOUT` | 20 | seconds to wait for Turso's answer (2 to 120) |
 
 ## 8. Storage monitoring (500 MB lifetime budget)
 
@@ -119,6 +123,22 @@ Retention: `BACKUP_RETENTION` (maintenance), `keep_days` (daily),
 
 ---
 
+## 10. Turso connectivity check (offline-sync add-on)
+
+Run after setting the two Turso variables, and any time sync seems stuck. It touches only the table `sync_inbox` (created if missing) and one marked `_selfcheck` test row that it deletes again.
+
+```bash
+cd ~/ams && source venv/bin/activate
+export TURSO_DATABASE_URL='libsql://<your-database>.turso.io'
+read -rs -p "Paste the token (nothing shows), then Enter: " TURSO_AUTH_TOKEN; export TURSO_AUTH_TOKEN; echo
+python tools/turso_check.py
+```
+
+It ends with `PASS` (exit code 0) or `FAIL - stopped at step N of 5` with the reason in plain words. The token is never printed (only its length). For the web app the same two variables are set in the PythonAnywhere WSGI file.
+
+---
+
 ## Change log (append-only — never rewrite)
 
 - 2026-12-10 · Document created; tracking-database procedures included · arena/cad15de0-amsv6 · (initial)
+- 2026-12-22 · Offline-entry add-on step 3 of 6: Turso connection layer, sync_inbox definition (external Turso table, not an ERP table), tools/turso_check.py, requests dependency; no ERP table, route or page added · CHG-0019 / ADR-0007 / arena/f2b27980-ams-turso · 03_ARCHITECTURE_DESIGN.md, 04_DATABASE_DESIGN.md, 07_TESTING_QA.md, 09_OPERATIONS_RUNBOOK.md
