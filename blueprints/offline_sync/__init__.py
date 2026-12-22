@@ -13,9 +13,14 @@ does anything and the ERP behaves exactly as before.  Importing this package
 never touches the network or the database (``blueprints/admin.py`` imports
 every module just to list it).
 
-Build status (6 planned steps): this is step 3 - settings, the Turso client and
-the table definition.  The routes (``/api/sync`` ...) arrive in step 4 and the
-pages / service worker in step 5; until then the blueprint below is empty.
+Build status (6 planned steps): this is step 4 - settings, the Turso client, the
+table definition, and now the receiving side: ``POST /api/sync`` (see
+routes/sync_api.py), the Turso table code (inbox.py) and the step that turns a
+waiting entry into an ERP record (posting.py + handlers/).  The pages, the service
+worker and the phone-side queue arrive in step 5.
+
+Without Turso settings the routes answer "not set up yet" (HTTP 503) and nothing
+else changes in the ERP.
 """
 from flask import Blueprint
 
@@ -27,7 +32,7 @@ MODULE_CONFIG = {
         "Offline entry on phones: queued entries sync through Turso (sync_inbox) "
         "and are posted into the ERP."
     ),
-    "version": "0.1.0",
+    "version": "0.2.0",
     # Empty prefix: the add-on's routes are written as full paths (/api/sync, /sw.js ...).
     "url_prefix": "",
     "enabled": True,
@@ -41,3 +46,6 @@ bp = Blueprint("offline_sync", __name__)
 # Whatever request opened a Turso client (db.get_client), it is closed when that
 # request ends - even if the view crashed.  Costs nothing for requests that did not.
 bp.teardown_app_request(close_client)
+
+# Attach the routes.  Keep this LAST: the route modules import ``bp`` from here.
+from . import routes  # noqa: E402,F401

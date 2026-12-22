@@ -2,8 +2,9 @@
 
 The module loader only LOGS a failed import, so without these tests a typo in
 the add-on would silently mean "no add-on".  Also pinned here: with nothing
-configured the add-on is dormant (no network, no routes, no effect on the ERP),
-and merely importing it never needs the network or the ``requests`` package.
+configured the add-on is dormant (no network, its routes answer "not set up yet",
+no effect on the rest of the ERP), and merely importing it never needs the network,
+the ``requests`` package or any part of the ERP.
 """
 import socket
 import subprocess
@@ -91,7 +92,8 @@ def test_the_blueprint_closes_the_requests_database_client_even_when_the_view_cr
 
 
 # ------------------------------------------------------- import is safe ----
-def test_importing_the_add_on_needs_no_network_and_not_even_the_requests_package():
+def test_importing_the_add_on_needs_no_network_not_requests_and_none_of_the_erp():
+    """tools/turso_check.py imports the add-on on a PythonAnywhere console that has only Flask and requests."""
     code = textwrap.dedent(
         """
         import socket, sys
@@ -101,10 +103,12 @@ def test_importing_the_add_on_needs_no_network_and_not_even_the_requests_package
 
         socket.socket.connect = refuse
         socket.getaddrinfo = refuse
-        sys.modules["requests"] = None   # make 'import requests' fail, as if it were not installed
+        for name in ("requests", "flask_login", "flask_sqlalchemy", "sqlalchemy", "models", "app"):
+            sys.modules[name] = None   # make 'import <name>' fail, as if it were not installed
         import blueprints.offline_sync as addon
-        from blueprints.offline_sync import config, db, local_db, schema
-        assert addon.bp.name == "offline_sync"
+        from blueprints.offline_sync import config, db, local_db, schema, inbox, posting
+        from blueprints.offline_sync.handlers import HANDLERS
+        assert addon.bp.name == "offline_sync" and list(HANDLERS) == ["payment_promise"]
         print("import-ok")
         """
     )
@@ -173,3 +177,18 @@ def test_the_add_on_is_off_until_configured_and_the_erp_serves_pages_without_the
     web = erp.test_client()
     # No exception, and the guard in the fixture would have failed the test on any socket use.
     assert web.get("/login").status_code == 200
+
+
+def test_the_sync_routes_are_mounted_at_the_site_root(erp):
+    rules = {rule.rule: rule.endpoint for rule in erp.url_map.iter_rules()}
+    assert rules["/api/sync"] == "offline_sync.offline_sync_receive"
+    assert rules["/api/sync/hello"] == "offline_sync.offline_sync_hello"
+
+
+def test_without_settings_the_sync_route_says_not_set_up_and_never_uses_the_network(erp):
+    web = erp.test_client()
+    assert web.post("/login", data={"username": "SyncAdmin", "password": "sync-admin-pass-1"}).status_code in (200, 302)
+    hello = web.get("/api/sync/hello").get_json()
+    assert hello["ok"] is True and hello["sync_enabled"] is False
+    response = web.post("/api/sync", json={"records": []})  # the fixture would fail the test on any socket use
+    assert response.status_code == 503 and response.get_json()["code"] == "sync_not_configured"
