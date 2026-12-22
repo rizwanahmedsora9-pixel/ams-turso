@@ -1,6 +1,6 @@
 ---
 title: Known Issues and Tech Debt
-doc_version: 1.0.6
+doc_version: 1.0.7
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -28,7 +28,8 @@ Append-only. When resolved, move the row to §Resolved (keep the ID; never delet
 | KI-011 | MED | Root has 40+ working docs (FIXES/PLAN/AUDIT) with no index; discovery burden | repo listing | index in 21_ROADMAP or root README |
 | KI-012 | LOW | Google OAuth columns unused | `models/core.py:119–124` | confirm intent (Open Q2) |
 | KI-017 | MED | Offline-sync add-on is only partly built (step 3 of 6: connection layer, no routes or pages) and its Turso client has **never run against a live Turso database** (tested against a fake server written from the published protocol; named `:param` statements are likewise unproven live, the add-on itself uses positional `?`) | `blueprints/offline_sync/`, ADR-0007 | owner runs `python tools/turso_check.py` on PythonAnywhere; build steps 4-6 |
-| KI-018 | LOW | The five packages added to `requirements-lock.txt` for `requests` were verified on Python 3.11 only (offline-sync tests and the full suite pass with them; the file header says Python 3.13) | `requirements-lock.txt` | re-verify on the 3.13 runtime next time the lock is regenerated |
+| KI-018 | LOW | The five packages added to `requirements-lock.txt` for `requests` were verified on Python 3.11 only (offline-sync tests and the full suite pass with them; the file header says Python 3.13; the owner's PythonAnywhere console `python3` is 3.10.12, where `flask` 3.1.3 and `requests` 2.34.2 installed fine and a static scan finds nothing newer than Python 3.7 in the add-on files the check loads, but the lock file itself was not tested on 3.10) | `requirements-lock.txt` | re-verify on the 3.13 runtime next time the lock is regenerated |
+| KI-019 | LOW | `DEPLOY_PA.md` assumes the app lives in `~/ams` with its virtualenv in `~/ams/venv`; on the owner's PythonAnywhere account `~/ams/venv/bin/activate` does not exist (the real folder, virtualenv and WSGI file are not known yet) | `DEPLOY_PA.md`, build step 6 | ask the owner for the Web-tab paths before writing the PythonAnywhere checklist |
 
 ## Resolved (keep IDs; append resolution note)
 
@@ -50,3 +51,4 @@ Append-only. When resolved, move the row to §Resolved (keep the ID; never delet
 | 2026-12-16 | KI-016 logged: `app/services/entry_seq.py` stamps duplicate `entry_seq` on batched multi-row inserts in one commit | AI agent (Arena) | CHG-0012 |
 | 2026-12-16 | KI-016 resolved: per-flush `session.info` high-water cache prevents duplicate `entry_seq` in batched inserts | AI agent (Arena) | CHG-0013 |
 | 2026-12-22 | KI-017 and KI-018 logged (offline add-on partial and not yet run live; lock pins verified on 3.11 only) | AI agent (Arena) | CHG-0019 |
+| 2026-12-22 | KI-018 extended (PythonAnywhere console is Python 3.10.12); KI-019 logged (deploy notes paths do not match the owner's account) | AI agent (Arena) | CHG-0020 |

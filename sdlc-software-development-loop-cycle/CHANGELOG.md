@@ -1,6 +1,6 @@
 ---
 title: Changelog (append-only, newest first)
-doc_version: 1.0.13
+doc_version: 1.0.14
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -10,6 +10,14 @@ update_triggers: every change to the app
 # Changelog
 
 Newest at top. Append-only — never rewrite or delete entries.
+
+## CHG-0020 — 2026-12-22 — fix/feat
+
+- **Summary:** Offline-entry add-on, build step 3 follow-up. A first real attempt to run `tools/turso_check.py` showed that the `export ... / read -rs -p "..."` command lines were too easy to get wrong: a token was pasted into the text of the prompt, so it was printed on the screen and left the console (SEC-012, R-020; a leaked token must be replaced: runbook section 10). Now the check **asks** for the database address and the token in hidden prompts (nothing shows, nothing enters the console history, nothing is saved; the address prompt is hidden too so a token pasted there never shows), says what it understood (the address, the token's length), re-asks up to 3 times on the usual slips (empty, spaces, address and token swapped, fill-in marks `<...>` left in, a web link pasted, only the database name), handles Ctrl+C and Ctrl+D, refuses to run where typing cannot be hidden, and says so when old settings are already in the console. Started from a script (no console) it never prompts. `config.normalize_url` explains the same slips in plain words for the environment variable too; failure texts point to the Turso website instead of its command-line tool; the virtualenv hint no longer hard-codes `~/ams`.
+- **Files touched:** `tools/turso_check.py`, `blueprints/offline_sync/{config,db}.py`, `tests/test_offline_sync_{config,db,check_tool}.py`
+- **Verification:** 227 offline-sync tests pass (36 new: config 43, db 88, schema 43, module 8, check tool 45), including a run of the real script in a real pseudo-terminal that types the answers and proves the token never appears on the screen; ten deliberate breakages of the code were each caught by a test; `test_payment_promises.py` and `test_tracking_db.py` still pass; the add-on files need nothing newer than Python 3.7 (the owner's PythonAnywhere console is Python 3.10.12). The full suite was not re-run (no core ERP file changed). Live Turso is still unverified (KI-017).
+- **Docs updated:** `{05_SRS_FUNCTIONAL_AND_NFR,12_CONFIG_ENV_AND_SECRETS_MAP,13_SECURITY_AND_PRIVACY,14_TEST_STRATEGY_AND_QA,15_DEVOPS_CICD_DEPLOYMENT,22_RISK_REGISTER}.md`, `KNOWN_ISSUES_AND_TECH_DEBT.md` (KI-018 extended, KI-019), `adr/0007-offline-sync-turso-inbox-addon.md`, `CHANGELOG.md`, `SDLC_LOOP_LOG.md`, `SDLC/{07_TESTING_QA,09_OPERATIONS_RUNBOOK,10_CHANGELOG}.md`
+- **Author:** AI agent (Arena)
 
 ## CHG-0019 — 2026-12-22 — feat
 

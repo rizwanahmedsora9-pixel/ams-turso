@@ -1,6 +1,6 @@
 ---
 title: Test Strategy and QA
-doc_version: 1.0.11
+doc_version: 1.0.12
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -38,6 +38,8 @@ Full suite (same day): **298 passed, 4 skipped, 2 failed**; both failures are th
 missing `AMS_FULL_20261116-044312.amsdb` fixture in full-DB import tests, unrelated to cancellation.
 
 Full suite (2026-12-22, offline-sync step 3, Python 3.11): **512 passed, 9 skipped, 2 failed** (1,274 s). The 2 failures are the same two missing-fixture tests listed above (KI-001; the fixture was never in this repository); all 191 offline-sync tests are among the passed and none of the 9 skips is theirs.
+
+After CHG-0020 (hidden prompts for the check tool, plainer settings messages) the 227 offline-sync tests were run on their own and pass, together with `test_payment_promises.py` and `test_tracking_db.py`; the full suite was not re-run because no core ERP file changed (only the add-on package, `tools/turso_check.py` and their tests).
 
 ## 3. Test inventory (pyramid: mostly integration-style unit tests)
 
@@ -87,7 +89,7 @@ JS tests: plain Node-style files under `tests/js/` + `test_payment_promises_sire
 | TC-006 | Urdu receipt print | pass |
 | TC-007 | sales date filter | pass |
 | TC-008 | transaction chronology | pass |
-| TC-009 | offline-sync add-on (191 tests) | pass 2026-12-22 (fake Turso; live Turso not run) |
+| TC-009 | offline-sync add-on (227 tests, incl. the check tool run in a real pseudo-terminal: the token never shows) | pass 2026-12-22 (fake Turso; live Turso not run) |
 
 ## Change History (append-only)
 
@@ -106,3 +108,4 @@ JS tests: plain Node-style files under `tests/js/` + `test_payment_promises_sire
 | 2026-12-16 | Replaced `/payments?party=all` cases in `test_transaction_chronology.py` with `test_payments_page_orders_by_entry_seq_desc` (Customer/Supplier ordered DESC across pages + `#` cell markup check; 11 passed) | AI agent (Arena) | CHG-0012 |
 | 2026-12-16 | Expanded `test_transaction_chronology.py` (14 passed): batched `entry_seq` uniqueness (`KI-016`), all 6 `#`-list screens DESC + NULLs last, `/grn` vs `/edit_grn`, `colspan` checks, `client_movement_rows()` matching screen/tracking/daily; neighbor suites green (`client_ledger_row_order` 8, `account_payment_edit_time` 5, `entries_register`+`sales_date_filter`+`edit_manual_bill_field` 14 passed / 1 skipped, `full_db_snapshot_import` 7 passed / 1 pre-existing KI-001) | AI agent (Arena) | CHG-0013 |
 | 2026-12-22 | Added 191 offline-sync tests (5 files + fake Turso helper) and TC-009; full suite 512 passed / 9 skipped / 2 known KI-001 failures | AI agent (Arena) | CHG-0019 |
+| 2026-12-22 | Offline-sync tests 191 -> 227 (check tool 17 -> 45, config 35 -> 43); real pseudo-terminal test; ten deliberate breakages caught | AI agent (Arena) | CHG-0020 |

@@ -1,6 +1,6 @@
 ---
 title: ADR-0007 — Offline entry on phones as an auto-loaded add-on with a Turso inbox (no new ERP table)
-doc_version: 1.0.0
+doc_version: 1.0.1
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: accepted
@@ -28,6 +28,7 @@ update_triggers: offline-sync design, Turso table, sync driver or hosting-limit 
   - Two stores can briefly disagree (entry posted in the ERP, still `pending` in Turso after a crash); posting must be repeat-safe (R-017).
   - Turso plan limits apply (not measured here).
 - **Verification status (2026-12-22):** The client was written from Turso's published protocol (HTTP v2 / Hrana) and is covered by 191 automatic tests, including a fake server that rejects malformed requests. **It has not yet been run against a live Turso database**; the owner runs `python tools/turso_check.py` on PythonAnywhere and reports PASS or FAIL before build step 4 starts.
+- **Update (CHG-0020, 2026-12-22):** the check tool now asks for the address and the token in hidden prompts instead of making the owner type `export` / `read` lines (a token was pasted into the wrong place and was shown outside the console). The settings messages explain the usual copy/paste slips in plain words. 227 offline-sync tests pass. Live Turso is still unverified.
 - **Open points (decided in build step 4, owner to answer):** post into the ERP inside `/api/sync` or by a manual "Post pending" button; how to treat promises whose due time has already passed when they sync (the ERP's `parse_due` rejects past times); how the audit row is recorded (`note_audit_coverage()`; editing `app/hooks.py` is not on the approved list).
 - **Evidence:** `blueprints/offline_sync/{__init__,config,db,local_db,schema}.py`, `tools/turso_check.py`, `tests/test_offline_sync_*.py`, `tests/offline_sync_fake_turso.py`, `requirements.txt`, `requirements-lock.txt`.
 
