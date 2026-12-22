@@ -1,6 +1,6 @@
 # 07 · Testing & QA
 
-> Last updated: 2026-12-22 · Doc version: 1.0.7
+> Last updated: 2026-12-22 · Doc version: 1.0.8
 
 > **LIVING DOCUMENT** — see [README THE RULE](README.md).
 > New behaviour → new/updated test in `tests/` AND a line here if the suite
@@ -36,7 +36,7 @@
 | `test_transaction_chronology.py` | chronology |
 | `test_urdu_receipt_print.py` | Urdu receipt rendering |
 | `test_offline_sync_config.py` | offline-sync add-on: Turso settings (address forms, token rules, modes, timeouts, token never shown, usual copy/paste slips explained) - 43 tests |
-| `test_offline_sync_db.py` | add-on Turso client: value types, all-or-nothing batch, wire format, error messages, per-request close; a local SQLite stand-in and an in-process fake Turso server must give identical results - 88 tests |
+| `test_offline_sync_db.py` | add-on Turso client: value types, all-or-nothing batch, wire format, error messages, per-request close; a local SQLite stand-in and an in-process fake Turso server must give identical results; `batch(setup=)` (statements before the transaction) - 101 tests |
 | `test_offline_sync_schema.py` | the locked 14-column `sync_inbox` table: constraints, defaults, index, idempotent create, over https - 43 tests |
 | `test_offline_sync_module.py` | the real ERP loads the add-on through the module loader; import needs no network, no `requests` and none of the ERP; the two routes are mounted; dormant (503 "not set up") without settings - 10 tests |
 | `test_offline_sync_check_tool.py` | `tools/turso_check.py` PASS/FAIL paths, the hidden questions (also run in a real pseudo-terminal: the token never shows), no token in output, no test row left behind; **step 5** (the commands `POST /api/sync` uses, tried on marked test rows: repeat, newer, older, locked, 25 at once) and a test per broken rule that the check notices it - 58 tests |
@@ -44,6 +44,7 @@
 | `test_offline_sync_posting.py` | the post step with stand-in handlers: added, refused, crashed (stays pending), busy database (re-raised), nonsense answer, unknown kind, deleted on the phone, other users' entries, batch limit, Turso failing - 36 tests |
 | `test_offline_sync_payment_promise.py` | the pilot handler on the real ERP: a real promise with its history row, the ERP's limits in plain words, admin only, late arrival accepted and shown overdue, never twice, audit coverage - 39 tests |
 | `test_offline_sync_api.py` | `POST /api/sync` and `GET /api/sync/hello` end to end over real HTTP to the fake Turso: login, CSRF, read-only, bad requests, 503 paths, replay, busy-lock re-run, crash and Turso-failure recovery, no secret in any answer - 40 tests |
+| `test_offline_sync_import_tool.py` | `tools/turso_import.py` against the in-process fake Turso (a server that checks links between tables on its own and one that does not): every kind of value arrives exactly, row numbers, AUTOINCREMENT counters, WITHOUT ROWID, names that need quoting, indexes/views/triggers after the rows, groups by count and size, resume after a lost answer or a stopped copy, refusal of a used database, a copy that differs by one value is caught and named, the row-by-row read-back, the token never shown, the file never changed, a real command line - 89 tests |
 | `offline_sync_fake_turso.py` | helper (not a test file): in-process fake Turso HTTP server written from the published protocol, strict about malformed requests |
 
 ## 2. How to run
@@ -101,3 +102,4 @@ node tests/test_payment_promises_siren.js       # siren JS check
 - 2026-12-22 · Offline-entry add-on step 3 of 6: Turso connection layer, sync_inbox definition (external Turso table, not an ERP table), tools/turso_check.py, requests dependency; no ERP table, route or page added · CHG-0019 / ADR-0007 / arena/f2b27980-ams-turso · 03_ARCHITECTURE_DESIGN.md, 04_DATABASE_DESIGN.md, 07_TESTING_QA.md, 09_OPERATIONS_RUNBOOK.md
 - 2026-12-22 · Offline-entry add-on step 3 follow-up: tools/turso_check.py asks for the Turso address and token in hidden prompts instead of export/read command lines (a token pasted into the wrong place was shown outside the console); plainer settings messages; test inventory 191 -> 227; runbook section 10 rewritten with a token-leak procedure; no ERP table, route or page added · CHG-0020 / ADR-0007 / arena/5136e26e-ams-turso · 07_TESTING_QA.md, 09_OPERATIONS_RUNBOOK.md
 - 2026-12-22 · Offline-entry add-on step 4 of 6: POST /api/sync and GET /api/sync/hello, and the step that adds waiting entries to the ERP inside the same request (pilot: payment promise; a promise that arrives after its due time is accepted and shown overdue); 422 offline-sync tests (the Turso check tool gained a sixth step that tries the sync commands); no ERP table and no core file changed · CHG-0021 / ADR-0008 / arena/5136e26e-ams-turso · 03_ARCHITECTURE_DESIGN.md, 04_DATABASE_DESIGN.md, 05_API_ROUTES.md, 07_TESTING_QA.md, 08_SECURITY_ACCESS.md, 09_OPERATIONS_RUNBOOK.md
+- 2026-12-22 · Offline-entry add-on, stage 1 of the owner's choice to make Turso the ERP's main database: tools/turso_import.py copies an SQLite backup into a NEW, EMPTY Turso database (hidden prompts for the address and token; reads the file read-only; rehearses its commands on test tables; copies tables, rows, indexes, views, triggers and id counters; then proves the copy by reading every row back and comparing it value by value); TursoClient.batch() gained an optional setup list; the ERP itself is unchanged and still uses its own SQLite file (ADR-0007 stands) · CHG-0022 / BL-022 / arena/5136e26e-ams-turso

@@ -1,6 +1,6 @@
 ---
 title: Known Issues and Tech Debt
-doc_version: 1.0.8
+doc_version: 1.0.9
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -32,6 +32,8 @@ Append-only. When resolved, move the row to §Resolved (keep the ID; never delet
 | KI-020 | LOW | An offline entry whose ERP step keeps failing (for example bad data the checks did not foresee) stays `pending` and is retried on **every** sync, writing an error line each time; there is no retry cap and no admin view | `posting.py`, logger `offline_sync` | BL-021 |
 | KI-021 | MED | The step-4 Turso commands (the `ON CONFLICT ... DO UPDATE ... WHERE` upsert, per-statement errors in one request, a request of about 55 statements) have run only against SQLite and the in-process fake server, not against live Turso. Step 5 of `tools/turso_check.py` now tries exactly these commands on the database it is given; this issue closes when the owner reports `PASS` with 6 of 6 steps | `inbox.py`, `tools/turso_check.py`, `tests/test_offline_sync_*` | the owner runs the check on PythonAnywhere once build step 4 is merged and pulled; if Turso refuses one of the commands, fix it before the phone side (build step 5) ships |
 | KI-022 | LOW | The add-on's repeat protection (look up the phone's id, then add the promise) is not atomic: two syncs of the same user arriving at the same instant on a host with more than one worker could both add the same promise. The free plan runs one worker (one request at a time), so it cannot happen there; the phone is meant to send one sync at a time (build step 5) | `handlers/payment_promise.py`, `posting.py` | keep one worker (as `DEPLOY_PA.md` already requires); add a unique guard before the app ever runs with several workers |
+| KI-023 | MED | `tools/turso_import.py` has run only against the in-process fake Turso (including a copy of the real 24 MB backup: PASS, every row identical). Unknown until the first real run: whether the hosted Turso accepts `PRAGMA foreign_keys = OFF` before a transaction inside one request and accepts a request of up to about 200 KB with 100 inserts, how fast it answers from PythonAnywhere (about 530 requests for the rows, plus the checks), and how much of the free plan's 100 CPU-seconds a day the run uses (about 7-10 s measured locally, client and fake server together) | `tools/turso_import.py`, `tests/test_offline_sync_import_tool.py`, R-022 | the owner runs `--dry-run`, then the real copy into a NEW empty database; a FAIL names the step; the fix is in the tool (copy tables in dependency order, smaller groups) |
+| KI-024 | HIGH | Business-data backups (`old data bases/*.amsdb`) are committed to a PUBLIC repository, so anyone can download the business data; older exports of the same kind seem to sit in other public repositories of the same account (not inspected). The owner decided on 2026-12-22 to keep the repositories public. `.gitignore` has no rule for `*.amsdb` | `git ls-files "old data bases"`, SEC-014 | make the repositories private, or remove the files from the history (a force-push, needs the owner's OK); add `*.amsdb` to `.gitignore` (a core file, needs the owner's OK); never add more real data |
 
 ## Resolved (keep IDs; append resolution note)
 
@@ -56,3 +58,4 @@ Append-only. When resolved, move the row to §Resolved (keep the ID; never delet
 | 2026-12-22 | KI-017 and KI-018 logged (offline add-on partial and not yet run live; lock pins verified on 3.11 only) | AI agent (Arena) | CHG-0019 |
 | 2026-12-22 | KI-018 extended (PythonAnywhere console is Python 3.10.12); KI-019 logged (deploy notes paths do not match the owner's account) | AI agent (Arena) | CHG-0020 |
 | 2026-12-22 | KI-017 resolved (live check PASS); KI-020, KI-021 and KI-022 logged | AI agent (Arena) | CHG-0021 |
+| 2026-12-22 | KI-023 (first real copy into Turso not run) and KI-024 (backups in public repositories; owner chose to keep them public) logged | AI agent (Arena) | CHG-0022 |

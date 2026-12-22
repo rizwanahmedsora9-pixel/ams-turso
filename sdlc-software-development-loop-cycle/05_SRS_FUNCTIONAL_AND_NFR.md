@@ -1,6 +1,6 @@
 ---
 title: SRS — Functional and Non-Functional Requirements
-doc_version: 1.0.4
+doc_version: 1.0.5
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -94,6 +94,7 @@ IDs: FR-xxx functional, NFR-xxx non-functional. Traceability matrix:
 | FR-074 | `sync_inbox` table (14 columns) created if missing, idempotently and in one transaction; connectivity self-check tool (asks for the address and the token in hidden prompts; since CHG-0021 also tries the sync commands on marked test rows) | Implemented; live check passed 2026-12-22 (the 5-step version) | `schema.py`, `tools/turso_check.py`, tests |
 | FR-075 | `POST /api/sync` takes up to 25 entries from a signed-in user: each is checked (id, kind, contents, times, size) and a damaged one is refused alone; the rest are saved in Turso in one round trip; a repeat send leaves one row; the newest edit wins only while the entry is `pending` or `rejected`; an entry already added to the ERP is locked; nobody can change another user's entry; the answer lists `synced_uuids`, `conflicts`, `errors` and a per-entry verdict; Turso unreachable or not set up gives HTTP 503 and every entry stays on the phone. `GET /api/sync/hello` gives the signed-in user, a fresh form token and the server time | Implemented (proven on SQLite and a fake; step 5 of `tools/turso_check.py` tries the Turso commands on a live database: KI-021 stays open until the owner has run it) | `routes/sync_api.py`, `inbox.py`, tests |
 | FR-076 | Waiting entries are added to the ERP inside the same request (no button, no background job). The pilot handler creates a real payment promise under the ERP's own rules (admin only, same limits) with the phone's id in its history row; a promise that reaches the server after its due time is accepted and shown overdue (judged by the time typed on the phone); an entry the ERP refuses is marked `rejected` with the reason in plain words | Implemented | `posting.py`, `handlers/`, tests |
+| FR-077 | A backup file (SQLite) can be copied from the command line into a NEW, EMPTY Turso database: the file is opened read-only; the tool refuses a database that already holds other tables or a table with more rows than the file; its exact commands are rehearsed on test tables first; tables, rows (in all-or-nothing groups, sent with the link check switched off for that request), indexes, views, triggers and AUTOINCREMENT counters are copied; the copy is then proven (names, counts, kinds of values, lengths, totals, and every row read back and compared); running it again carries on where it stopped | Implemented on the fake Turso (first real run pending, KI-023) | `tools/turso_import.py`, `db.py` (`batch(setup=)`), tests |
 
 ## 2. Non-functional requirements
 
@@ -111,6 +112,7 @@ IDs: FR-xxx functional, NFR-xxx non-functional. Traceability matrix:
 | NFR-010 | Observability | rotating logs, request summaries, error reference codes | `_configure_logging`, `errors.py` |
 | NFR-011 | Secrets hygiene (offline-sync add-on) | Turso token only from env or a hidden prompt (never on a command line); never logged or printed; https enforced (plain http only to localhost) | `config.py`, `db.py`, `tools/turso_check.py` |
 | NFR-012 | Repeat safety (offline-sync add-on) | No duplicate ERP record under retries (lost reply, the ERP's busy-retry re-running the request, Turso unreachable after the ERP commit); no Turso address, token or internal error text in any answer | `posting.py`, `handlers/payment_promise.py`, `routes/sync_api.py` |
+| NFR-013 | Copy integrity (import tool) | No value changes on the way (kind, digits, bytes, row numbers); no value, address or token is ever printed; the file is byte-identical afterwards; a re-run never doubles or deletes a row; any difference ends in FAIL naming the table, row and column (never the value) | `tools/turso_import.py` |
 
 `UNVERIFIED:` numeric SLOs (uptime %, p95 latency) — none defined in repo.
 
@@ -123,3 +125,4 @@ IDs: FR-xxx functional, NFR-xxx non-functional. Traceability matrix:
 | 2026-12-22 | Added FR-072..FR-074 and NFR-011 (offline-sync add-on) | AI agent (Arena) | CHG-0019 |
 | 2026-12-22 | FR-074 and NFR-011: the check asks for the address and token in hidden prompts | AI agent (Arena) | CHG-0020 |
 | 2026-12-22 | Added FR-075, FR-076, NFR-012; FR-072 server half done; FR-073/074 live check passed | AI agent (Arena) | CHG-0021 |
+| 2026-12-22 | Added FR-077 and NFR-013 (copy an SQLite backup into Turso) | AI agent (Arena) | CHG-0022 |

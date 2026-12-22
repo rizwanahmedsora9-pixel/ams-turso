@@ -155,6 +155,26 @@ A phone sends its waiting entries to `POST /api/sync`. In ONE request the server
 * **A promise shows as overdue the moment it appears:** expected, if it reached the server after its due time (business rule BR-021).
 * More log lines and meanings: `sdlc-software-development-loop-cycle/16_OBSERVABILITY_AND_OPERATIONS.md` section 6.
 
+### Copy an old backup into Turso (`tools/turso_import.py`)
+
+Stage 1 of the owner's choice (2026-12-22) to make Turso the ERP's main database. It only **copies**: the ERP keeps using its own SQLite file and nothing in the running app changes. Run it once, in a console with the virtualenv on (PythonAnywhere, which reaches Turso, or any computer).
+
+1. On the Turso website make a **new, empty database** for the business data (another name than the `sync_inbox` one) in region **AWS us-east-1** (PythonAnywhere's US servers are reported to run there; a far region makes every later request slower) and a token for that one database only (Read & Write). The tool refuses a database that already holds other tables.
+2. Look first (nothing is sent, nothing is asked): `python tools/turso_import.py "old data bases/<the file>.amsdb" --dry-run`
+3. Copy: `python tools/turso_import.py "old data bases/<the file>.amsdb"` - it asks for the **address** and then the **token** in hidden prompts (nothing you paste shows).
+4. It ends with `PASS - the copy in Turso matches your file.` (exit code 0) or `FAIL - stopped at step N of 6.` (exit code 1, with what to do next).
+
+What the six steps do: 1 reads the file (read-only, the file is never changed); 2 connects; 3 looks at the Turso database (refuses other tables, or a table with more rows than the file); 4 rehearses the exact commands on two test tables, removed afterwards (it also notices whether the server checks links between tables by itself; the copy switches that check off for each group of rows); 5 copies the tables, the rows (in all-or-nothing groups of up to 100 rows / 200 KB), then indexes, views, triggers and id counters; 6 proves the copy: names, counts, kinds of values, lengths and totals, then every row is read back and compared with the file value by value (`--quick` skips that last part).
+
+* **Stopped half way** (bad connection, console closed, FAIL at step 5): run the same command again. It carries on where it stopped, never doubles a row and never deletes anything.
+* **FAIL at step 3** ("already holds other tables" / "more rows than your file"): make another new, empty database.
+* **FAIL at step 4** ("would not switch that off", "Turso refused one of the commands the copy uses"): nothing was copied; send the whole output (the fix is in the tool, KI-023).
+* **FAIL at step 6 "NOT identical":** do not use that database; send the whole output.
+* `--only a,b` / `--skip a,b` copy chosen tables only (views and triggers are then left out).
+* About 530 requests for the rows plus the checks: a few minutes, and a few seconds of PythonAnywhere's 100 CPU-seconds a day.
+* The token of this database opens **all** the business data: keep it in a private note, never in a chat, a command line or git.
+* On a normal computer (not PythonAnywhere's free plan, which cannot run it) Turso's own command does the same: `turso db create <new-name> --from-file <a copy of the file>` (the file must be in WAL mode and checkpointed; see Turso's import guide).
+
 ---
 
 ## Change log (append-only — never rewrite)
@@ -163,3 +183,4 @@ A phone sends its waiting entries to `POST /api/sync`. In ONE request the server
 - 2026-12-22 · Offline-entry add-on step 3 of 6: Turso connection layer, sync_inbox definition (external Turso table, not an ERP table), tools/turso_check.py, requests dependency; no ERP table, route or page added · CHG-0019 / ADR-0007 / arena/f2b27980-ams-turso · 03_ARCHITECTURE_DESIGN.md, 04_DATABASE_DESIGN.md, 07_TESTING_QA.md, 09_OPERATIONS_RUNBOOK.md
 - 2026-12-22 · Offline-entry add-on step 3 follow-up: tools/turso_check.py asks for the Turso address and token in hidden prompts instead of export/read command lines (a token pasted into the wrong place was shown outside the console); plainer settings messages; test inventory 191 -> 227; runbook section 10 rewritten with a token-leak procedure; no ERP table, route or page added · CHG-0020 / ADR-0007 / arena/5136e26e-ams-turso · 07_TESTING_QA.md, 09_OPERATIONS_RUNBOOK.md
 - 2026-12-22 · Offline-entry add-on step 4 of 6: POST /api/sync and GET /api/sync/hello, and the step that adds waiting entries to the ERP inside the same request (pilot: payment promise; a promise that arrives after its due time is accepted and shown overdue); 422 offline-sync tests (the Turso check tool gained a sixth step that tries the sync commands); no ERP table and no core file changed · CHG-0021 / ADR-0008 / arena/5136e26e-ams-turso · 03_ARCHITECTURE_DESIGN.md, 04_DATABASE_DESIGN.md, 05_API_ROUTES.md, 07_TESTING_QA.md, 08_SECURITY_ACCESS.md, 09_OPERATIONS_RUNBOOK.md
+- 2026-12-22 · Offline-entry add-on, stage 1 of the owner's choice to make Turso the ERP's main database: tools/turso_import.py copies an SQLite backup into a NEW, EMPTY Turso database (hidden prompts for the address and token; reads the file read-only; rehearses its commands on test tables; copies tables, rows, indexes, views, triggers and id counters; then proves the copy by reading every row back and comparing it value by value); TursoClient.batch() gained an optional setup list; the ERP itself is unchanged and still uses its own SQLite file (ADR-0007 stands) · CHG-0022 / BL-022 / arena/5136e26e-ams-turso; runbook section 10 gained "Copy an old backup into Turso"

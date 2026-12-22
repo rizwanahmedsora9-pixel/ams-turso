@@ -1,6 +1,6 @@
 ---
 title: Config, Environment and Secrets Map
-doc_version: 1.0.2
+doc_version: 1.0.3
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -83,7 +83,7 @@ per feature pack (`blueprints/module_template.py` disabled example).
 | Google OAuth columns | `settings.google_*` | **no active flow found** (`UNVERIFIED`) |
 | QR tokens | `client_ledger_qr_token_hash` + salt | raw token only shown once at creation |
 | Bill verify tokens | signed `token` in URL | `secrets`-based (`_bills_verify.py`) |
-| Turso token | env `TURSO_AUTH_TOKEN` (set in the PythonAnywhere WSGI file, or typed into the hidden prompt of `tools/turso_check.py`; never in git, docs, a command line or a chat) | never logged or printed: only its length is shown (`blueprints/offline_sync/config.py`, `tools/turso_check.py`, tests) |
+| Turso token | env `TURSO_AUTH_TOKEN` (set in the PythonAnywhere WSGI file, or typed into the hidden prompt of `tools/turso_check.py` or `tools/turso_import.py` (the copied business data goes to a SEPARATE Turso database with its own token, never to the `sync_inbox` one); never in git, docs, a command line or a chat) | never logged or printed: only its length is shown (`blueprints/offline_sync/config.py`, `tools/turso_check.py`, tests) |
 
 **No `.env` file in repo** (`.gitignore` covers `instance/`, `*.db`). This doc stores
 names only, per ground rule.
@@ -95,3 +95,4 @@ names only, per ground rule.
 | 2026-12-10 | 46 env vars extracted + secrets map | AI agent (Arena) | CHG-0001 |
 | 2026-12-22 | Added the four offline-sync variables and the Turso token to the secrets map | AI agent (Arena) | CHG-0019 |
 | 2026-12-22 | Turso token row: the check tool asks for it in a hidden prompt; never on a command line or in a chat | AI agent (Arena) | CHG-0020 |
+| 2026-12-22 | Turso token row: `tools/turso_import.py` asks the same hidden questions for a separate business-data database | AI agent (Arena) | CHG-0022 |
