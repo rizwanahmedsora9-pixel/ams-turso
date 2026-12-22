@@ -1,7 +1,7 @@
 ---
 title: API and Interface Specification
-doc_version: 1.0.6
-last_updated: 2026-12-16
+doc_version: 1.0.7
+last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
 update_triggers: endpoint/route/CLI/webhook/event contract change
@@ -12,7 +12,7 @@ update_triggers: endpoint/route/CLI/webhook/event contract change
 **666 URL rules** measured 2026-12-10 by booting `create_app()` and reading
 `app.url_map` (matches `../SDLC/05_API_ROUTES.md` count). This doc specifies the
 *contract families*; the exhaustive per-route inventory is `tools/urlmap.txt`
-(619 lines, generated) — regenerate after route changes (snippet in §6).
+(619 lines, generated) — regenerate after route changes (snippet in §6). On 2026-12-22 the app has **672** URL rules (the two offline-sync routes included, §7); `tools/urlmap.txt` (619 lines) was not regenerated in CHG-0021 and is out of date.
 
 ## 1. Interface surfaces
 
@@ -21,6 +21,7 @@ update_triggers: endpoint/route/CLI/webhook/event contract change
 | Server-rendered HTML pages | majority of 666 | session login (`/login`) | Jinja + flash; sidebar-driven nav |
 | JSON APIs `/api/*` (app) | 46 | login + **deny-by-default permission floor** | `{ok: ...}` / `{error: ...}` shapes |
 | Module JSON APIs (`/tasker/api/*`, `/payment-promises/api/*`, `/client-follow-up/api/*`, `/accounts/api/*`) | ~60 | login + module permission | Tasker/Promises/FollowUp use alarm-state polling |
+| Offline-sync add-on `/api/sync`, `/api/sync/hello` | 2 | login (session) + the ERP's CSRF header; read-only accounts get 403 | `{ok: ...}` shape with `synced_uuids` / `conflicts` / `errors`; see §7 |
 | Public token pages (no login) | 6 | signed token | `/c/<token>` client ledger QR, `/b/<token>[.pdf]` bill verify (`_bills_verify.py:29–65`) |
 | Static/upload | `/static/<path>`, `/uploads/<path:filename>` | static public; uploads: login-gated (`misc/extra.py:109`) | |
 | CLI | `python main.py`, `python tools/maintenance.py …`, `tools/restore_drill.py`, `tools/data_status.py` | local shell | see 15_DEVOPS |
@@ -132,6 +133,57 @@ PY
 
 (Or `tools/urlmap.py` — note it hardcodes `/home/user/AMS` path; fix path before use.)
 
+## 7. Offline-sync add-on endpoints (ADR-0007, ADR-0008)
+
+Both live in the add-on blueprint `offline_sync` (empty URL prefix), always answer JSON and send `Cache-Control: no-store`. Without `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` the add-on is "not set up": `hello` still works and says `sync_enabled: false`, `POST /api/sync` answers 503.
+
+### `GET /api/sync/hello`
+
+"Am I still signed in, and what is my fresh form token?" The phone calls it before a sync and after a failed token check. It does not touch Turso.
+
+| Case | Answer |
+|------|--------|
+| signed in | 200 `{ok: true, user: {id, username, role}, csrf_token, server_time, sync_enabled}` |
+| not signed in | 401 `{ok: false, code: "not_signed_in", error, ...}` (same keys as a sync failure) |
+
+### `POST /api/sync`
+
+Needs the session cookie and the header `X-CSRF-Token` (value from `hello`). A rejected token is answered by the ERP itself with HTTP 400 `{"error": "Invalid or expired form token. ..."}` - that body has **no** `ok` or `code` key, so the phone treats a 400 without `synced_uuids` as "get a new token from `hello` and try once more". Read-only accounts get the ERP's own 403.
+
+Request (at most 25 entries and 256 KB per request; the same `client_uuid` twice in one request counts once, the later copy wins):
+
+```json
+{"device_id": "phone-1",
+ "records": [{"client_uuid": "6f1c...-4...", "entity_type": "payment_promise",
+              "payload": {"party_name": "...", "party_type": "Supplier", "amount_minor": 125050,
+                          "due_at": "2026-12-23T10:30", "note": ""},
+              "created_at": "2026-12-22T09:30:00.000Z", "updated_at": "2026-12-22T09:30:00.000Z",
+              "deleted_at": null}]}
+```
+
+Times are UTC text `YYYY-MM-DDTHH:MM:SS.mmmZ`; `due_at` is Pakistan time like the normal form; money is whole paisa; a payload is at most 8 KB. Answer (HTTP 200 whenever the batch was looked at):
+
+| Key | Meaning |
+|-----|---------|
+| `ok` | `true` |
+| `server_time` | the server's clock, same format |
+| `synced_uuids` | entries that are now safe in Turso: **the phone may remove exactly these from its queue** (a `rejected` entry is also listed: it is kept in Turso with its reason) |
+| `conflicts` | `{client_uuid, code, message}`: the server's copy was kept. Codes: `not_yours`, `type_mismatch`, `already_posted` (the ERP's reference is in the message), `newer_on_server`, `same_time_different`, `not_applied` |
+| `errors` | `{client_uuid, code, message, retry}`: not saved. `retry: false` = fix the entry first (`invalid_record`, `unknown_type`, `payload_too_large`, `bad_time`, `clock_wrong`); `retry: true` = try again later (`turso_error`) |
+| `results` | the ERP's verdict per entry: `{client_uuid, status, posted_ref, note}`; `status` is `posted` (with the reference, e.g. `PP-000123`), `rejected` (with the reason in plain words) or `pending` (received; it is added on the next sync) |
+
+Whole-request failures keep the same keys plus `ok: false`, `code` and `error`:
+
+| HTTP | `code` | Meaning |
+|------|--------|---------|
+| 401 | `not_signed_in` | sign in again; the queue stays on the phone |
+| 400 | `bad_request`, `too_many_records` | the body is not `{records: [...]}`, or more than 25 entries |
+| 413 | `too_large` | body over 256 KB |
+| 503 | `sync_not_configured` | the add-on has no Turso settings; every entry is in `errors` with `retry: true` |
+| 503 | `turso_unavailable` | Turso could not be reached or refused the call (no address, token or internal text is ever sent); every entry is in `errors` with `retry: true` |
+
+Behaviour worth knowing: the entry is saved in Turso first and added to the ERP in the same request; an ERP step that fails leaves it `pending` (it is retried on the next sync, even if the phone sends nothing new); sending an entry twice never adds a second ERP record; a promise typed in time but arriving after its due time is accepted and shown overdue (BR-021).
+
 ## Change History (append-only)
 
 | Date | Change | By | Related CHANGELOG entry |
@@ -142,3 +194,4 @@ PY
 | 2026-12-14 | Payment Promises API now returns JSON 401 to unauthenticated calls; board client handles non-JSON responses safely | AI agent (Arena) | CHG-0009 |
 | 2026-12-16 | Documented cancellation selection, effective allocation guard and revert contracts | AI agent (Arena) | CHG-0010 |
 | 2026-12-16 | Account payment `/data` endpoints return `%Y-%m-%dT%H:%M` in `date` | AI agent (Arena) | CHG-0011 |
+| 2026-12-22 | Documented `POST /api/sync` and `GET /api/sync/hello` (section 7); route count 672; urlmap.txt not regenerated | AI agent (Arena) | CHG-0021 |

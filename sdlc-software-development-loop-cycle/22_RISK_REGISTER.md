@@ -1,6 +1,6 @@
 ---
 title: Risk Register
-doc_version: 1.0.2
+doc_version: 1.0.3
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -29,10 +29,11 @@ Likelihood/Impact: L/M/H. Owner `UNVERIFIED` (assume repo maintainer).
 | R-014 | Two doc systems (`SDLC/` vs this folder) drift | M | M | both living-ruled | decide retirement (L-012) | README §relationship |
 | R-015 | Single developer bus-factor | M | H | extensive root docs + this system | onboarding (17) | repo shape |
 | R-016 | Business text (party names, amounts, notes) sits at a third party (Turso) while entries wait; a leaked token gives read/write on the inbox | L | M | token only in env / WSGI file, never logged or printed (tested), https enforced, `created_by` set by the server | decide cleanup of `posted` rows and a token-rotation routine (build steps 4/6) | ADR-0007, `config.py`, SEC-011 |
-| R-017 | ERP and Turso inbox disagree after a crash between "posted in ERP" and "marked posted in Turso" -> duplicate posting | M | M | planned: phone tag stored in the promise's own event row in the same commit, plus Turso `status` / `posted_ref` | implement and test in build step 4 | ADR-0007 |
+| R-017 | ERP and Turso inbox disagree after a crash between "posted in ERP" and "marked posted in Turso" -> duplicate posting | L | M | **implemented and tested (step 4):** the phone's id is stored in the promise's own `CREATED` history row in the same commit and looked up first; a busy-lock error makes the ERP re-run the request safely; Turso `status` / `posted_ref`; a verdict is written once | confirm on live Turso in build step 6 | ADR-0008, `posting.py`, `handlers/payment_promise.py` |
 | R-018 | Turso, its plan limits, or the PythonAnywhere proxy block syncing | M | L | entries stay queued on the phone and retry; plain-words errors; `tools/turso_check.py` | measure plan limits; runbook in build step 6 | `db.py` |
-| R-019 | Turso client verified only against a fake server (no live run yet) | M | M | fake rejects malformed requests; client follows the published HTTP v2 protocol | owner runs `tools/turso_check.py` on PythonAnywhere before step 4 | KI-017 |
+| R-019 | Turso client and step-4 commands verified mostly against a fake server | L | M | the owner's live check passed 2026-12-22 (connection, token, table creation, write and read-back); the fake rejects malformed requests; the step-4 upsert and a request of about 55 statements are proven only on SQLite and the fake; step 5 of `tools/turso_check.py` tries them live (owner to run) | the owner runs the check; then the live flow test in build step 6 | KI-021 |
 | R-020 | The Turso token is shown on a screen or pasted into a chat by mistake (it happened once, 2026-12-22) | M | M | the check asks for it in a hidden prompt; no command line ever contains a secret; a leaked token can be replaced (new database while empty) | add a token-rotation routine before real business data is stored (build step 6) | SEC-012 |
+| R-021 | One offline entry whose ERP step keeps failing is retried on every sync and fills the log; the phone keeps showing it as "received" | L | L | it stays `pending` and visible; other entries are not affected; every failure is logged with the entry id | retry cap and an admin view (BL-021) | KI-020 |
 
 ## Change History (append-only)
 
@@ -41,3 +42,4 @@ Likelihood/Impact: L/M/H. Owner `UNVERIFIED` (assume repo maintainer).
 | 2026-12-10 | 15 risks registered from study | AI agent (Arena) | CHG-0001 |
 | 2026-12-22 | Added R-016..R-019 (Turso data exposure, two-store drift, outage, unverified live client) | AI agent (Arena) | CHG-0019 |
 | 2026-12-22 | Added R-020 (token shown or pasted by mistake) | AI agent (Arena) | CHG-0020 |
+| 2026-12-22 | R-017 mitigated, R-019 updated after the live check, added R-021 | AI agent (Arena) | CHG-0021 |

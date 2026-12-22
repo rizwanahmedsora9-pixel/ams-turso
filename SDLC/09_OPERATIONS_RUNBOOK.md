@@ -125,7 +125,7 @@ Retention: `BACKUP_RETENTION` (maintenance), `keep_days` (daily),
 
 ## 10. Turso connectivity check (offline-sync add-on)
 
-Run after the add-on's Turso database exists, and any time sync seems stuck. It touches only the table `sync_inbox` (created if missing) and one marked `_selfcheck` test row that it deletes again.
+Run after the add-on's Turso database exists, and any time sync seems stuck. It touches only the table `sync_inbox` (created if missing) and a few marked `_selfcheck` test rows (owner number 0, so no real sync can ever see them) that it deletes again.
 
 ```bash
 cd <the folder with the project>          # the folder you cloned or unzipped
@@ -133,16 +133,27 @@ source <your virtualenv>/bin/activate     # a virtualenv with flask and requests
 python tools/turso_check.py
 ```
 
-It asks for two things, one after the other, in **hidden prompts** (what you paste shows nowhere, is not kept in the console history and is not saved): the database **address** (starts with `libsql://`) and the **token**. If `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are already set in the console it asks for nothing and says so (clear old ones with `unset TURSO_DATABASE_URL TURSO_AUTH_TOKEN`). It ends with `PASS` (exit code 0) or `FAIL - stopped at step N of 5` with the reason in plain words. The token is never printed (only its length). For the web app the same two variables are set in the PythonAnywhere WSGI file.
+It asks for two things, one after the other, in **hidden prompts** (what you paste shows nowhere, is not kept in the console history and is not saved): the database **address** (starts with `libsql://`) and the **token**. If `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are already set in the console it asks for nothing and says so (clear old ones with `unset TURSO_DATABASE_URL TURSO_AUTH_TOKEN`). It has six steps: settings, connection, the table, one written and read-back test row, **the commands the phone sync uses** (save, send twice, newer edit, older edit, "already in the ERP" lock, 25 entries in one request; since build step 4), and removing the test rows. It ends with `PASS` (exit code 0) or `FAIL - stopped at step N of 6` with the reason in plain words. A stop at step 5 means one of the sync commands did not work on that Turso database: it is a fault in the code, not in your account, and the output says what Turso answered. The token is never printed (only its length). For the web app the same two variables are set in the PythonAnywhere WSGI file.
 
 ### If the token was shown or pasted somewhere
 
 Never type a token into a command line (the screen and the console history keep it). Turso cannot cancel one token; there are two ways out:
 
-* **Only while the database is still empty:** create a new database on the Turso website, make a token for it, delete the old database (a database token only opens its own database), and use the new address and token.
+* **Only while the database is still empty (the simplest way):** create a NEW database with a different name on the Turso website and make a token for that one database (if Turso offers a token for a whole group, do not use it: a group token opens every database of the group, the new one included). Run `python tools/turso_check.py` with the new address and token and, only when it passes, delete the old database (first make sure it holds nothing you still need: the add-on only ever puts the table `sync_inbox` there); a token made for one database stops working when that database is deleted. Do not re-create a database with the old name: the address would be the same again. An old token may still sit in the console history of the machine where it was typed: `history -c && history -w` clears it, and once the old database is gone it is harmless.
 * **Any time:** invalidate all tokens of that database (`turso db tokens invalidate <database-name>` with Turso's command-line tool, or the platform API "Invalidate All Database Auth Tokens"). Every token of that database then has to be replaced, including the one in the live app's WSGI file.
 
 Then run the check again.
+
+### What a sync does, and what to check when it seems stuck (build step 4)
+
+A phone sends its waiting entries to `POST /api/sync`. In ONE request the server checks them, saves them in Turso, adds them to the ERP (a payment promise becomes a real promise) and answers with what happened to each one. Nothing runs in the background, so an entry only moves when some phone syncs.
+
+* **HTTP 503 `sync_not_configured`:** the web app has no `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` (set them in the PythonAnywhere WSGI file, then Reload on the Web tab).
+* **HTTP 503 `turso_unavailable`:** Turso could not be reached or refused the token. Run the check above; the phones keep their entries meanwhile.
+* **An entry shows "received, will be added on the next sync":** the ERP step failed for that entry (the error and its id are in the app log, logger `offline_sync`); nothing needs resending, it is retried on every sync.
+* **Find the promise a phone entry became:** open the promise's history; the `CREATED` row says `offline ref <id>` and `typed on the phone at <time>`.
+* **A promise shows as overdue the moment it appears:** expected, if it reached the server after its due time (business rule BR-021).
+* More log lines and meanings: `sdlc-software-development-loop-cycle/16_OBSERVABILITY_AND_OPERATIONS.md` section 6.
 
 ---
 
@@ -151,3 +162,4 @@ Then run the check again.
 - 2026-12-10 · Document created; tracking-database procedures included · arena/cad15de0-amsv6 · (initial)
 - 2026-12-22 · Offline-entry add-on step 3 of 6: Turso connection layer, sync_inbox definition (external Turso table, not an ERP table), tools/turso_check.py, requests dependency; no ERP table, route or page added · CHG-0019 / ADR-0007 / arena/f2b27980-ams-turso · 03_ARCHITECTURE_DESIGN.md, 04_DATABASE_DESIGN.md, 07_TESTING_QA.md, 09_OPERATIONS_RUNBOOK.md
 - 2026-12-22 · Offline-entry add-on step 3 follow-up: tools/turso_check.py asks for the Turso address and token in hidden prompts instead of export/read command lines (a token pasted into the wrong place was shown outside the console); plainer settings messages; test inventory 191 -> 227; runbook section 10 rewritten with a token-leak procedure; no ERP table, route or page added · CHG-0020 / ADR-0007 / arena/5136e26e-ams-turso · 07_TESTING_QA.md, 09_OPERATIONS_RUNBOOK.md
+- 2026-12-22 · Offline-entry add-on step 4 of 6: POST /api/sync and GET /api/sync/hello, and the step that adds waiting entries to the ERP inside the same request (pilot: payment promise; a promise that arrives after its due time is accepted and shown overdue); 422 offline-sync tests (the Turso check tool gained a sixth step that tries the sync commands); no ERP table and no core file changed · CHG-0021 / ADR-0008 / arena/5136e26e-ams-turso · 03_ARCHITECTURE_DESIGN.md, 04_DATABASE_DESIGN.md, 05_API_ROUTES.md, 07_TESTING_QA.md, 08_SECURITY_ACCESS.md, 09_OPERATIONS_RUNBOOK.md

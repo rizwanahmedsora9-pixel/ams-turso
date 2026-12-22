@@ -1,6 +1,6 @@
 # 10 · Master Change Log (APPEND-ONLY)
 
-> Last updated: 2026-12-16 · Doc version: 1.0.3
+> Last updated: 2026-12-22 · Doc version: 1.0.4
 
 > **LIVING DOCUMENT — APPEND ONLY.** Every change to the app adds one entry
 > at the **bottom** of the active section. Never edit or delete old entries.
@@ -46,3 +46,4 @@
 2026-12-20 · Database Storage Optimization & Logging Elimination — PHASE 5 preview package (still zero deletions): SELECT-only `tools/cleanup_preview.py` measures the exact CLN-001…CLN-006 cleanup predicates; measured on the 2026-12-16 production snapshot — CLN-001 16,480 heartbeat rows, CLN-002 2,709 generic http.* rows, CLN-006 1,942 derived-mirror rows (21,131 rows ≈ 3.6 MB recoverable; CLN-003/004/005 no-ops at snapshot time) — recorded with frozen predicates and a backup → re-preview → delete → VACUUM → verify runbook in DATABASE_CLEANUP_HISTORY.md; execution awaits explicit per-CLN owner approval · arena/62046501-amsv6 — CHG-0018 · SDLC/{DATABASE_CLEANUP_HISTORY,CHANGELOG}.md; tools/cleanup_preview.py
 2026-12-22 · Offline-entry add-on step 3 of 6: Turso connection layer, sync_inbox definition (external Turso table, not an ERP table), tools/turso_check.py, requests dependency; no ERP table, route or page added · CHG-0019 / ADR-0007 / arena/f2b27980-ams-turso · 03_ARCHITECTURE_DESIGN.md, 04_DATABASE_DESIGN.md, 07_TESTING_QA.md, 09_OPERATIONS_RUNBOOK.md
 2026-12-22 · Offline-entry add-on step 3 follow-up: tools/turso_check.py asks for the Turso address and token in hidden prompts instead of export/read command lines (a token pasted into the wrong place was shown outside the console); plainer settings messages; test inventory 191 -> 227; runbook section 10 rewritten with a token-leak procedure; no ERP table, route or page added · CHG-0020 / ADR-0007 / arena/5136e26e-ams-turso · 07_TESTING_QA.md, 09_OPERATIONS_RUNBOOK.md
+2026-12-22 · Offline-entry add-on step 4 of 6: POST /api/sync and GET /api/sync/hello, and the step that adds waiting entries to the ERP inside the same request (pilot: payment promise; a promise that arrives after its due time is accepted and shown overdue); 422 offline-sync tests (the Turso check tool gained a sixth step that tries the sync commands); no ERP table and no core file changed · CHG-0021 / ADR-0008 / arena/5136e26e-ams-turso · 03_ARCHITECTURE_DESIGN.md, 04_DATABASE_DESIGN.md, 05_API_ROUTES.md, 07_TESTING_QA.md, 08_SECURITY_ACCESS.md, 09_OPERATIONS_RUNBOOK.md

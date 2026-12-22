@@ -1,14 +1,14 @@
 # 05 · API & Routes (interface surface)
 
-> Last updated: 2026-12-18 · Doc version: 1.0.3
+> Last updated: 2026-12-22 · Doc version: 1.0.4
 
 > **LIVING DOCUMENT** — see [README THE RULE](README.md).
 > **New route → count it here** (regenerate the inventory with the snippet at
 > the bottom and update the table).
 
-## 1. Inventory (measured 2026-12-18, v6.0)
+## 1. Inventory (measured 2026-12-18, v6.0; 672 routes on 2026-12-22 after the two offline-sync routes)
 
-**Total: 670 routes** across 20 endpoint groups.
+**Total: 672 routes** across 21 endpoint groups.
 
 | Endpoint group | Routes | Covers |
 |---|---:|---|
@@ -31,6 +31,7 @@
 | legacy_migration | 7 | old-database migration wizard |
 | admin | 4 | accounts-domain wipe, ERP consistency rebuild |
 | data_lab | 4 | CSV basket corrections |
+| offline_sync | 2 | add-on (ADR-0007, ADR-0008): `POST /api/sync`, `GET /api/sync/hello` |
 | core | 1 | core index |
 
 ## 2. Key public/JSON contracts
@@ -45,6 +46,7 @@
 | Promises: `/payment-promises/api/*` | board, CRUD, alarm_state |
 | Follow Up: `/client-follow-up/api/*` | board, tabs, notes, alarm (allowlist 403 for others) |
 | QR public: bill view + live client ledger | signed URLs, no login |
+| Offline sync: `/api/sync` (POST), `/api/sync/hello` (GET) | add-on; login + the ERP's CSRF header; JSON with `synced_uuids` / `conflicts` / `errors` / `results`; HTTP 503 when Turso is not set up or not reachable (contract: `sdlc-software-development-loop-cycle/09_API_AND_INTERFACE_SPEC.md` section 7) |
 | Import/export: `/import_export/full_db_export`, `/full_db_import`, `/full_db_import_status` | `.amsdb` round trips (admin/root) |
 | Import/export: `/import_export/export_all_tables` (GET list + POST zip) | All-tables CSV ZIP: every table listed with row counts, tick/select-all, one `.zip` of per-table `.csv` + `_manifest.csv` (admin; read-only) |
 
@@ -79,3 +81,4 @@ print(len(rules))
 - 2026-12-16 · Cancellation selection and exact-lot revert contracts documented · arena/b378969f-amsv6 — CHG-0010 · 05_API_ROUTES.md
 - 2026-12-16 · Accounts client/supplier payment `/data` endpoints return `%Y-%m-%dT%H:%M` in `date` to prevent edit timestamp truncation · arena/7a7f08c8-amsv6 — CHG-0011 · 05_API_ROUTES.md
 2026-12-18 · Export All Tables (CSV ZIP) feature: Import/Export Center card opens a full table list (every main+tracking table with live row counts), select/select-all checkboxes, then one in-memory .zip download with one UTF-8 .csv per table (tracking/ subfolder) plus _manifest.csv; read-only, stdlib-only, admin-gated, endpoints added to ENDPOINT_PERMISSION_MAP, 4 new tests (suite 297 passed) · arena/adae997a-amsv6 · 05_API_ROUTES.md, 06_UX_UI_FLOWS.md
+- 2026-12-22 · Offline-entry add-on step 4 of 6: POST /api/sync and GET /api/sync/hello, and the step that adds waiting entries to the ERP inside the same request (pilot: payment promise; a promise that arrives after its due time is accepted and shown overdue); 422 offline-sync tests (the Turso check tool gained a sixth step that tries the sync commands); no ERP table and no core file changed · CHG-0021 / ADR-0008 / arena/5136e26e-ams-turso · 03_ARCHITECTURE_DESIGN.md, 04_DATABASE_DESIGN.md, 05_API_ROUTES.md, 07_TESTING_QA.md, 08_SECURITY_ACCESS.md, 09_OPERATIONS_RUNBOOK.md

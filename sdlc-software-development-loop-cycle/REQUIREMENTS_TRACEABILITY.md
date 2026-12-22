@@ -1,6 +1,6 @@
 ---
 title: Requirements Traceability Matrix
-doc_version: 1.0.2
+doc_version: 1.0.3
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -50,10 +50,13 @@ features from [04_FEATURE_CATALOG](04_FEATURE_CATALOG.md).
 | FR-069 | F-119 | `activity_capture.py` | — | Gap |
 | FR-070 | F-104 | `legacy_migration.py` | — | Gap |
 | NFR-001..010 | F-140..146 | hooks/services as cited in 05 | suite smoke | Partial |
-| FR-072 | F-134 | planned: `routes/sync_api.py`, `static/offline-queue.js`, `static/sw.js` (build steps 4-5) | - | Planned |
-| FR-073 | F-134 | `blueprints/offline_sync/{config,db,local_db}.py` | `test_offline_sync_config`, `test_offline_sync_db`, `test_offline_sync_module` | Covered (live Turso unverified) |
-| FR-074 | F-134 | `blueprints/offline_sync/schema.py`, `tools/turso_check.py` | `test_offline_sync_schema`, `test_offline_sync_check_tool` | Covered (live Turso unverified) |
+| FR-072 | F-134 | server: `routes/sync_api.py`, `inbox.py`, `posting.py`; phone (planned, step 5): `static/offline-queue.js`, `static/sw.js` | `test_offline_sync_api`, `test_offline_sync_inbox` (server half only) | Partial |
+| FR-073 | F-134 | `blueprints/offline_sync/{config,db,local_db}.py` | `test_offline_sync_config`, `test_offline_sync_db`, `test_offline_sync_module` | Covered; live check passed 2026-12-22 |
+| FR-074 | F-134 | `blueprints/offline_sync/schema.py`, `tools/turso_check.py` | `test_offline_sync_schema`, `test_offline_sync_check_tool` | Covered; live check passed 2026-12-22 |
+| FR-075 | F-134 | `routes/sync_api.py`, `inbox.py` | `test_offline_sync_api`, `test_offline_sync_inbox`, `test_offline_sync_module`, `test_offline_sync_check_tool` | Covered (live Turso: run `tools/turso_check.py`, step 5; KI-021) |
+| FR-076 | F-134 | `posting.py`, `handlers/payment_promise.py` | `test_offline_sync_posting`, `test_offline_sync_payment_promise`, `test_offline_sync_api` | Covered |
 | NFR-011 | F-134 | `config.py`, `db.py`, `tools/turso_check.py` (token never printed or logged; https enforced) | `test_offline_sync_config`, `test_offline_sync_db`, `test_offline_sync_check_tool` | Covered |
+| NFR-012 | F-134 | `posting.py`, `handlers/payment_promise.py`, `routes/sync_api.py` | `test_offline_sync_posting`, `test_offline_sync_payment_promise`, `test_offline_sync_api` | Covered |
 
 **Coverage summary (`INFERRED` from matrix):** strong on ledgers/tracking/booking/chronology;
 gaps in accounts UI, notifications, wipes, backups, GRN e2e, security-hook regression tests.
@@ -66,3 +69,4 @@ No coverage % measured (no tooling).
 | 2026-12-10 | Initial matrix (59 FR rows) | AI agent (Arena) | CHG-0001 |
 | 2026-12-16 | Linked FR-012/015 to cancellation and snapshot regression coverage | AI agent (Arena) | CHG-0010 |
 | 2026-12-22 | Added FR-072..FR-074 and NFR-011 rows (offline-sync add-on) | AI agent (Arena) | CHG-0019 |
+| 2026-12-22 | FR-072 partial, FR-073/074 live-verified, added FR-075, FR-076, NFR-012 rows | AI agent (Arena) | CHG-0021 |

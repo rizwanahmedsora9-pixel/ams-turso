@@ -1,7 +1,7 @@
 ---
 title: BRD and Business Rules
-doc_version: 1.0.1
-last_updated: 2026-12-16
+doc_version: 1.0.2
+last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
 update_triggers: business rule/pricing/policy change
@@ -44,6 +44,7 @@ feature set; company defaults in `models/core.py:106–110`.
 | BR-018 | **Bill numbering**: `bill_counter` per namespace; manual numbers also accepted; collisions surfaced at `/bill_collision_resolution` | `models/sales.py:194`, `bill_verify.py` |
 | BR-019 | **Tracking modules never touch business DB**; backups merge, restores split | `app/services/tracking_db.py`, `app/__init__.py:78–92` |
 | BR-020 | **Login lock**: 5 failed attempts / 15 min per (IP, username) locks 15 min | `app/services/login_throttle.py:24–26` |
+| BR-021 | **Payment promise typed offline** (offline-sync add-on): only an admin can add it (as in the normal form); the due time is judged against the moment it was typed on the phone, so a promise that reaches the server after its due time is **accepted and shown overdue** (the normal form refuses a past time); a promise that was already late when typed is refused with a reason; a repeat send never adds a second promise | `blueprints/offline_sync/handlers/payment_promise.py`, ADR-0008 |
 
 ## 3. Pricing & discount mechanics (VERIFIED structure; `INFERRED` intent)
 
@@ -79,3 +80,4 @@ Evidence: `direct_sale_draft` payload flow; `pending_bill.is_paid/is_void`;
 |------|--------|----|-------------------------|
 | 2026-12-10 | 20 business rules extracted from code + policy docs | AI agent (Arena) | CHG-0001 |
 | 2026-12-16 | Clarified return-aware cancellation and exact-lot revert (BR-007) | AI agent (Arena) | CHG-0010 |
+| 2026-12-22 | Added BR-021 (payment promise typed offline: late arrival is accepted and shown overdue) | AI agent (Arena) | CHG-0021 |

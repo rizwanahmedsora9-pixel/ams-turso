@@ -26,6 +26,7 @@
 | Follow Up gate | **username allowlist** (Adnan Ahmed, tolerant match) — every route 403 otherwise (`app/services/followup_access.py`) |
 | Tracking writes | Tasker create/reset/cancel = admin; stage buttons = any signed-in user; Promise reschedule/delete = admin |
 | Import/export | admin-only; full-DB sync also gated by `FULL_DB_SYNC_ENABLED` |
+| Offline sync API | `/api/sync` and `/api/sync/hello`: any signed-in user (JSON 401 otherwise); the ERP's CSRF check and the read-only rule apply; each kind of entry applies its own rule inside its handler (payment promises: admin only); an entry belongs to the user who sent it and nobody else can change it |
 
 ## 3. Web hardening
 
@@ -60,3 +61,4 @@
 ## Change log (append-only — never rewrite)
 
 - 2026-12-10 · Document created from recursive app study · arena/cad15de0-amsv6 · (initial)
+- 2026-12-22 · Offline-entry add-on step 4 of 6: POST /api/sync and GET /api/sync/hello, and the step that adds waiting entries to the ERP inside the same request (pilot: payment promise; a promise that arrives after its due time is accepted and shown overdue); 422 offline-sync tests (the Turso check tool gained a sixth step that tries the sync commands); no ERP table and no core file changed · CHG-0021 / ADR-0008 / arena/5136e26e-ams-turso · 03_ARCHITECTURE_DESIGN.md, 04_DATABASE_DESIGN.md, 05_API_ROUTES.md, 07_TESTING_QA.md, 08_SECURITY_ACCESS.md, 09_OPERATIONS_RUNBOOK.md

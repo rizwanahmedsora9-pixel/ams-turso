@@ -1,6 +1,6 @@
 ---
 title: Changelog (append-only, newest first)
-doc_version: 1.0.14
+doc_version: 1.0.15
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -10,6 +10,14 @@ update_triggers: every change to the app
 # Changelog
 
 Newest at top. Append-only — never rewrite or delete entries.
+
+## CHG-0021 — 2026-12-22 — feat
+
+- **Summary:** Offline-entry add-on, build **step 4 of 6**: the server side of sync. `POST /api/sync` takes up to 25 entries typed on phones, checks each one (a damaged one is refused alone), saves them in Turso `sync_inbox` in ONE round trip (a repeat send leaves one row; a newer edit wins; an entry already in the ERP is locked; nobody can touch another user's entry; a missing table is created on the spot) and then, **in the same request**, adds this user's waiting entries to the ERP and writes the verdicts back to Turso. The pilot handler creates a real payment promise under the ERP's own rules (admin only, same limits) with a `CREATED` history row that carries the phone's id, so sending twice never makes two promises, even when the ERP's busy-retry re-runs the request. The answer has `synced_uuids`, `conflicts`, `errors` and a per-entry `results` (posted / rejected / pending); Turso down or not set up gives HTTP 503 and every entry stays on the phone. `GET /api/sync/hello` tells the phone who is signed in and gives a fresh form token. Owner's decisions (ADR-0008): post straight away, automatically; a promise that reaches the server after its due time is accepted and shown overdue (the due time is judged by the time typed on the phone). No core ERP file was edited (the promise's own history helper marks the request as audited, so `app/hooks.py` stayed untouched). The owner's live run of `tools/turso_check.py` passed 5/5 (KI-017 closed). The check tool got a sixth step (its step 5): it runs the very commands `/api/sync` uses on marked test rows (owner number 0, kind `_selfcheck`: repeat, newer edit, older edit, "already in the ERP" lock, 25 entries in one request) and removes them, so the owner can prove them on the real Turso (KI-021).
+- **Files touched:** new `blueprints/offline_sync/{inbox,posting}.py`, `handlers/{__init__,base,payment_promise}.py`, `routes/{__init__,sync_api}.py`; `blueprints/offline_sync/__init__.py` (version 0.2.0, routes attached); new `tests/test_offline_sync_{inbox,posting,payment_promise,api}.py`; `tests/test_offline_sync_module.py` (extended: routes mounted, dormant answer, import needs no ERP); `tools/turso_check.py` (step 5 of 6 added) with `tests/test_offline_sync_check_tool.py` (13 new tests); `inbox.py` keeps what Turso said about a refused save (`detail`, for the log and the check tool, never sent to a phone)
+- **Verification:** 422 offline-sync tests pass (195 new; about 70 s, no network and no Turso account needed); 36 deliberate breakages of the new code and 11 of the check tool's step 5 (rules removed or reversed one at a time) were each caught by a test; `test_payment_promises.py` and `test_tracking_db.py` pass; full suite (Python 3.11): 744 passed, 9 skipped, 2 failed (998 s). **Not run live:** the step-4 Turso commands (the upsert, per-statement errors, a request of about 55 statements) ran only against SQLite and the in-process fake Turso (KI-021); the owner can now run them live with `tools/turso_check.py` (step 5 of 6), and the whole flow is tested live in build step 6.
+- **Docs updated:** `{01_PRD,02_BRD_AND_BUSINESS_RULES,04_FEATURE_CATALOG,05_SRS_FUNCTIONAL_AND_NFR,06_SYSTEM_ARCHITECTURE,08_DATA_MODEL_AND_DB,09_API_AND_INTERFACE_SPEC,13_SECURITY_AND_PRIVACY,14_TEST_STRATEGY_AND_QA,15_DEVOPS_CICD_DEPLOYMENT,16_OBSERVABILITY_AND_OPERATIONS,17_DEVELOPER_ONBOARDING,21_ROADMAP_AND_BACKLOG,22_RISK_REGISTER,23_GLOSSARY}.md`, `REQUIREMENTS_TRACEABILITY.md`, `KNOWN_ISSUES_AND_TECH_DEBT.md` (KI-017 resolved, KI-020, KI-021, KI-022), `DECISIONS.md`, `adr/0007-offline-sync-turso-inbox-addon.md`, new `adr/0008-offline-sync-post-inside-sync-request.md`, `CHANGELOG.md`, `SDLC_LOOP_LOG.md`, `SDLC/{03_ARCHITECTURE_DESIGN,04_DATABASE_DESIGN,05_API_ROUTES,07_TESTING_QA,08_SECURITY_ACCESS,09_OPERATIONS_RUNBOOK,10_CHANGELOG}.md`
+- **Author:** AI agent (Arena)
 
 ## CHG-0020 — 2026-12-22 — fix/feat
 
