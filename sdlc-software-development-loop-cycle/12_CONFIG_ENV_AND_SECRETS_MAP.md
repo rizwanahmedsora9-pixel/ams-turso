@@ -1,7 +1,7 @@
 ---
 title: Config, Environment and Secrets Map
-doc_version: 1.0.0
-last_updated: 2026-12-10
+doc_version: 1.0.1
+last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
 update_triggers: env var/flag/config change
@@ -11,7 +11,7 @@ update_triggers: env var/flag/config change
 
 **Names and purposes only — no secret values are stored in this document.**
 Extracted programmatically (`grep os.environ` across app/, blueprints/, models/, utils/,
-tools/, wsgi.py, main.py) on 2026-12-10: **46 distinct variables**.
+tools/, wsgi.py, main.py) on 2026-12-10: **46 distinct variables** (+4 offline-sync variables added 2026-12-22, CHG-0019).
 
 ## 1. Environment variables
 
@@ -54,6 +54,10 @@ tools/, wsgi.py, main.py) on 2026-12-10: **46 distinct variables**.
 | `PYTHONANYWHERE_DOMAIN` / `PYTHONANYWHERE_SITE` | detect PA host → journal DELETE | — | auto |
 | `ALLOW_EMPTY_DB` | permit empty DB at boot | `1` (`wsgi.py`) | no |
 | `AMS_BACKDATE_*` | see above | | |
+| `TURSO_DATABASE_URL` | Turso database address (`libsql://...turso.io`, mapped to https); switches the offline-sync add-on on | - (add-on dormant when unset) | only to use the add-on |
+| `TURSO_AUTH_TOKEN` | Turso access token (**secret**) | - | with the URL |
+| `OFFLINE_SYNC_LOCAL_DB` | path of a SQLite file standing in for Turso: **tests and laptops only**; cannot be combined with `TURSO_DATABASE_URL` | - | no |
+| `OFFLINE_SYNC_HTTP_TIMEOUT` | seconds to wait for Turso's answer (kept between 2 and 120) | `20` | no |
 
 Feature flags: no flag system beyond env vars + `Settings` row + `MODULE_CONFIG['enabled']`
 per feature pack (`blueprints/module_template.py` disabled example).
@@ -79,6 +83,7 @@ per feature pack (`blueprints/module_template.py` disabled example).
 | Google OAuth columns | `settings.google_*` | **no active flow found** (`UNVERIFIED`) |
 | QR tokens | `client_ledger_qr_token_hash` + salt | raw token only shown once at creation |
 | Bill verify tokens | signed `token` in URL | `secrets`-based (`_bills_verify.py`) |
+| Turso token | env `TURSO_AUTH_TOKEN` (set in the PythonAnywhere WSGI file or console; never in git or docs) | never logged or printed: only its length is shown (`blueprints/offline_sync/config.py`, `tools/turso_check.py`, tests) |
 
 **No `.env` file in repo** (`.gitignore` covers `instance/`, `*.db`). This doc stores
 names only, per ground rule.
@@ -88,3 +93,4 @@ names only, per ground rule.
 | Date | Change | By | Related CHANGELOG entry |
 |------|--------|----|-------------------------|
 | 2026-12-10 | 46 env vars extracted + secrets map | AI agent (Arena) | CHG-0001 |
+| 2026-12-22 | Added the four offline-sync variables and the Turso token to the secrets map | AI agent (Arena) | CHG-0019 |

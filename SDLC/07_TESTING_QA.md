@@ -1,6 +1,6 @@
 # 07 · Testing & QA
 
-> Last updated: 2026-12-16 · Doc version: 1.0.4
+> Last updated: 2026-12-22 · Doc version: 1.0.5
 
 > **LIVING DOCUMENT** — see [README THE RULE](README.md).
 > New behaviour → new/updated test in `tests/` AND a line here if the suite
@@ -35,6 +35,12 @@
 | `test_tracking_db.py` | **tracking DB contract**: separation, migration+archive, backup/restore roundtrip, daily backup, snapshot roundtrip, wipes, XLSX list |
 | `test_transaction_chronology.py` | chronology |
 | `test_urdu_receipt_print.py` | Urdu receipt rendering |
+| `test_offline_sync_config.py` | offline-sync add-on: Turso settings (address forms, token rules, modes, timeouts, token never shown) - 35 tests |
+| `test_offline_sync_db.py` | add-on Turso client: value types, all-or-nothing batch, wire format, error messages, per-request close; a local SQLite stand-in and an in-process fake Turso server must give identical results - 88 tests |
+| `test_offline_sync_schema.py` | the locked 14-column `sync_inbox` table: constraints, defaults, index, idempotent create, over https - 43 tests |
+| `test_offline_sync_module.py` | the real ERP loads the add-on through the module loader; import needs no network or `requests`; dormant without settings - 8 tests |
+| `test_offline_sync_check_tool.py` | `tools/turso_check.py` PASS/FAIL paths, no token in output, no test row left behind - 17 tests |
+| `offline_sync_fake_turso.py` | helper (not a test file): in-process fake Turso HTTP server written from the published protocol, strict about malformed requests |
 
 ## 2. How to run
 
@@ -88,3 +94,4 @@ node tests/test_payment_promises_siren.js       # siren JS check
 - 2026-12-16 · Added `tests/test_account_payment_edit_time.py` (5 tests covering client, supplier, driver, GRN, manual account tx, and client-ledger payment edit timestamp preservation) · arena/7a7f08c8-amsv6 — CHG-0011 · 07_TESTING_QA.md
 - 2026-12-16 · Updated `tests/test_transaction_chronology.py` with `test_payments_page_orders_by_entry_seq_desc` (Customer and Supplier `/payments` ordered by `entry_seq DESC` across pages, clean `#` cell markup); fixture flushes per row so `entry_seq` increments 1..16 (11 passed) · arena/7a7f08c8-amsv6 — CHG-0012 · 07_TESTING_QA.md
 - 2026-12-16 · Expanded `tests/test_transaction_chronology.py` (14 passed) to test batched-commit `entry_seq` uniqueness (`KI-016`), all 6 `#`-list screens ordered `entry_seq DESC` (NULLs last), `/grn` vs `/edit_grn`, `colspan`s, `/accounts/payments/*` staying `date_posted ASC`, and `client_movement_rows()` matching `/client_ledger`, `/tracking`, `/inventory/daily_transactions` · arena/7a7f08c8-amsv6 — CHG-0013 · 07_TESTING_QA.md
+- 2026-12-22 · Offline-entry add-on step 3 of 6: Turso connection layer, sync_inbox definition (external Turso table, not an ERP table), tools/turso_check.py, requests dependency; no ERP table, route or page added · CHG-0019 / ADR-0007 / arena/f2b27980-ams-turso · 03_ARCHITECTURE_DESIGN.md, 04_DATABASE_DESIGN.md, 07_TESTING_QA.md, 09_OPERATIONS_RUNBOOK.md

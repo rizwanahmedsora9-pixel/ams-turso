@@ -1,7 +1,7 @@
 ---
 title: Roadmap and Backlog
-doc_version: 1.0.0
-last_updated: 2026-12-10
+doc_version: 1.0.1
+last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
 update_triggers: TODO/FIXME/backlog/roadmap change
@@ -45,6 +45,10 @@ timeline
 | BL-013 | Ledger consistency fixes beyond wipe registry (wipe.py TODO) | S | `wipe.py:364` |
 | BL-014 | Security headers review (CSP) w/ iframe tradeoff documented | C | SEC-007 |
 | BL-015 | Dependency CVE cadence (manual quarterly OK) | C | SEC-009 |
+| BL-016 | Offline add-on step 4: `/api/sync` (upsert, dedup, `synced_uuids` / `conflicts` / `errors`) + ERP post step for payment promises | M | ADR-0007 |
+| BL-017 | Offline add-on step 5: PWA layer (manifest, service worker, IndexedDB queue, `Online` / `Offline (Queued: N)` / `Syncing...` badge, Sync Now) | M | ADR-0007 |
+| BL-018 | Offline add-on step 6: PythonAnywhere checklist (commands, env vars, offline -> queue -> reconnect -> verify rows in Turso) | M | ADR-0007 |
+| BL-019 | Offline waves 2-4 (proposed; owner confirmed only the pilot): client payments + expenses; direct sales + bookings; deliveries + GRN + stock counts | C | ADR-0007 |
 
 ## 3. Recently delivered (context)
 
@@ -57,3 +61,4 @@ Full list: root `CHANGELOG_AMSV6.md` + `FIXES-*.md` + [CHANGELOG.md](CHANGELOG.m
 | Date | Change | By | Related CHANGELOG entry |
 |------|--------|----|-------------------------|
 | 2026-12-10 | Backlog seeded (15 items) from TODO/audit/plan harvest | AI agent (Arena) | CHG-0001 |
+| 2026-12-22 | Added BL-016..BL-019 (offline add-on steps 4-6 and later waves) | AI agent (Arena) | CHG-0019 |

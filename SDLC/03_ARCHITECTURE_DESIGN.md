@@ -98,9 +98,11 @@ browser ─► Flask route (blueprint / core handlers)
   backup time, split out on restore) — no format change for emails/tools.
 * Deletes in domain code are explicit and classified (see full_wipe
   registries) — unknown tables abort a full wipe rather than being dropped.
+* Offline entry on phones is an **auto-loaded add-on** (`blueprints/offline_sync/`, ADR-0007): a thread-free `requests` client reaches one Turso table (`sync_inbox`) over https; the ERP's SQLite stays the source of truth and no ERP table was added. Dormant unless the `TURSO_*` environment variables are set.
 
 ---
 
 ## Change log (append-only — never rewrite)
 
 - 2026-12-10 · Document created from recursive app study · arena/cad15de0-amsv6 · (initial)
+- 2026-12-22 · Offline-entry add-on step 3 of 6: Turso connection layer, sync_inbox definition (external Turso table, not an ERP table), tools/turso_check.py, requests dependency; no ERP table, route or page added · CHG-0019 / ADR-0007 / arena/f2b27980-ams-turso · 03_ARCHITECTURE_DESIGN.md, 04_DATABASE_DESIGN.md, 07_TESTING_QA.md, 09_OPERATIONS_RUNBOOK.md

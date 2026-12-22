@@ -1,7 +1,7 @@
 ---
 title: DevOps, CI/CD and Deployment
-doc_version: 1.0.0
-last_updated: 2026-12-10
+doc_version: 1.0.1
+last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
 update_triggers: pipeline/infra/deploy/release change
@@ -40,8 +40,10 @@ import commit (`1f1fb90 Merge pull request #43`).
 | Dev server | `python main.py` | manual |
 | Restore drill | `python tools/restore_drill.py <file>` | on demand |
 | Data status | `python tools/data_status.py` | on demand |
+| Turso connectivity check | `python tools/turso_check.py` (PythonAnywhere console, venv on, `TURSO_*` set) | on demand |
 
 Web process deliberately runs **no background workers** (`wsgi.py:24–33`).
+The offline-sync add-on keeps that rule: no threads; each Turso call is one short https request (build step 6 gives the full PythonAnywhere checklist).
 
 ## 4. Database migrations in deploy
 
@@ -78,3 +80,4 @@ Ops detail lives in [16_OBSERVABILITY](16_OBSERVABILITY_AND_OPERATIONS.md) and r
 | Date | Change | By | Related CHANGELOG entry |
 |------|--------|----|-------------------------|
 | 2026-12-10 | Deployment/release picture documented from build & deploy docs | AI agent (Arena) | CHG-0001 |
+| 2026-12-22 | Added tools/turso_check.py to runtime processes and the no-threads note | AI agent (Arena) | CHG-0019 |

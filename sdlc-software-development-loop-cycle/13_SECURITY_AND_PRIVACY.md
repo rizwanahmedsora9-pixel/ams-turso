@@ -1,7 +1,7 @@
 ---
 title: Security and Privacy
-doc_version: 1.0.0
-last_updated: 2026-12-10
+doc_version: 1.0.1
+last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
 update_triggers: auth/permission/security/PII change or new finding
@@ -29,6 +29,7 @@ Threat model: internet-facing (PA free tier) shop ERP with money data, LAN yard 
 | Audit | `audit_log`, `accounting_audit_log`, `activity_event` with actor/IP/session | `utils/audit.py`, `activity_capture.py` |
 | Error pages | Reference codes, no stack traces to browser in prod (`wsgi.py` boot exception is the exception — plain-text traceback) | `errors.py`, `wsgi.py:64–77` |
 | Debugger | Off unless `AMS_DEBUG=1` (comment: arbitrary code execution risk) | `main.py:21–26` |
+| Turso token (offline-sync add-on) | read only from env `TURSO_AUTH_TOKEN`; never logged or printed (the check tool shows only its length and every error text hides it); sent as the `Authorization: Bearer` header through the session's `auth` hook so a `~/.netrc` entry cannot replace it; https required (plain http only to localhost); a token pasted into the address variable or as `?authToken=` is refused | `blueprints/offline_sync/config.py`, `db.py`, `tools/turso_check.py`, `tests/test_offline_sync_*` |
 
 ## 2. Auth/authz matrix (summary)
 
@@ -55,6 +56,7 @@ Threat model: internet-facing (PA free tier) shop ERP with money data, LAN yard 
 | SEC-008 | LOW | **CSRF skipped in TESTING** unless `AMS_CSRF_ALWAYS` | `hooks.py:378` | test-only; ensure never set in prod |
 | SEC-009 | INFO | **Dependency CVE review process absent** | repo has no dependabot/CI | periodic manual audit |
 | SEC-010 | INFO | **`generate_dummy_data`, `delete_all_data`, wipe routes** exist in prod surface — admin-gated but dangerous | `misc/extra.py:139–145` | confirm permission floor (audit says /api floor only) |
+| SEC-011 | MED | **Business text will also live at Turso (a third party)** once the add-on is live; the token gives read/write on the inbox; retention of `posted` rows is not yet decided | ADR-0007, R-016 | keep the token only in the PythonAnywhere WSGI file; decide cleanup of posted rows (build steps 4/6); rotate the token if it is ever pasted somewhere shared |
 
 `INFERRED:` overall posture is better than typical small-shop ERPs (CSRF+throttle+audit),
 gaps are operational (default creds, HTTP LAN).
@@ -78,3 +80,4 @@ configured SMTP (`LOCAL_RUN.md`). Data residency = the PA instance disk + email 
 | Date | Change | By | Related CHANGELOG entry |
 |------|--------|----|-------------------------|
 | 2026-12-10 | Threat model + 10 findings recorded from code study | AI agent (Arena) | CHG-0001 |
+| 2026-12-22 | Added Turso token control and SEC-011 | AI agent (Arena) | CHG-0019 |

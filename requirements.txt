@@ -10,3 +10,6 @@ openpyxl>=3.1,<4.0
 
 # QR codes on Urdu receipts (also needed for browser print).
 segno>=1.5,<2.0
+
+# Offline-sync add-on (blueprints/offline_sync): talks to Turso over https.
+requests>=2.31,<3

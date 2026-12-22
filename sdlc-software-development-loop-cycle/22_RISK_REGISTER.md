@@ -1,7 +1,7 @@
 ---
 title: Risk Register
-doc_version: 1.0.0
-last_updated: 2026-12-10
+doc_version: 1.0.1
+last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
 update_triggers: new/changed risk
@@ -28,9 +28,14 @@ Likelihood/Impact: L/M/H. Owner `UNVERIFIED` (assume repo maintainer).
 | R-013 | P&L reads *current* booking rates ⇒ historical reports change when rates edit | H | M | BR-006 rate-lock planned (unenforced) | enforce (BL-001) | plan doc §3.4 |
 | R-014 | Two doc systems (`SDLC/` vs this folder) drift | M | M | both living-ruled | decide retirement (L-012) | README §relationship |
 | R-015 | Single developer bus-factor | M | H | extensive root docs + this system | onboarding (17) | repo shape |
+| R-016 | Business text (party names, amounts, notes) sits at a third party (Turso) while entries wait; a leaked token gives read/write on the inbox | L | M | token only in env / WSGI file, never logged or printed (tested), https enforced, `created_by` set by the server | decide cleanup of `posted` rows and a token-rotation routine (build steps 4/6) | ADR-0007, `config.py`, SEC-011 |
+| R-017 | ERP and Turso inbox disagree after a crash between "posted in ERP" and "marked posted in Turso" -> duplicate posting | M | M | planned: phone tag stored in the promise's own event row in the same commit, plus Turso `status` / `posted_ref` | implement and test in build step 4 | ADR-0007 |
+| R-018 | Turso, its plan limits, or the PythonAnywhere proxy block syncing | M | L | entries stay queued on the phone and retry; plain-words errors; `tools/turso_check.py` | measure plan limits; runbook in build step 6 | `db.py` |
+| R-019 | Turso client verified only against a fake server (no live run yet) | M | M | fake rejects malformed requests; client follows the published HTTP v2 protocol | owner runs `tools/turso_check.py` on PythonAnywhere before step 4 | KI-017 |
 
 ## Change History (append-only)
 
 | Date | Change | By | Related CHANGELOG entry |
 |------|--------|----|-------------------------|
 | 2026-12-10 | 15 risks registered from study | AI agent (Arena) | CHG-0001 |
+| 2026-12-22 | Added R-016..R-019 (Turso data exposure, two-store drift, outage, unverified live client) | AI agent (Arena) | CHG-0019 |

@@ -1,7 +1,7 @@
 ---
 title: System Architecture
-doc_version: 1.0.0
-last_updated: 2026-12-10
+doc_version: 1.0.1
+last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
 update_triggers: architecture/module/boundary/blueprint/boot change
@@ -52,6 +52,8 @@ flowchart TB
 
 Measured 2026-12-10: **666 URL rules**, **87 tables**, **153 templates**.
 
+**External store (add-on only):** when `TURSO_DATABASE_URL` is set, `blueprints/offline_sync` talks to a Turso database over https (one table, `sync_inbox`; ADR-0007). The ERP does not read business data from it, and it is outside the backups.
+
 ## 3. C4 — Component (blueprint groups)
 
 Registered in `app/__init__.py:283–315` (order matters: core first so short names
@@ -78,6 +80,7 @@ are not stolen), then feature packs via `utils/module_loader.py:load_modules` at
 | tasker | `/tasker` | 15 rules (`blueprints/tasker/`) |
 | client_follow_up | `/client-follow-up` | 14 rules (`blueprints/client_followup/`) |
 | payment_promises | `/payment-promises` | 8 rules (`blueprints/payment_promises.py`) |
+| offline_sync | (empty prefix; routes planned: `/api/sync`, `/sw.js`, `/offline*`) | add-on (ADR-0007): Turso client + `sync_inbox` definition built (step 3); **no routes yet** (`blueprints/offline_sync/`) |
 | admin | `/admin` | wipe/rebuild (`blueprints/admin.py`) |
 | data_lab | `/data_lab` | CSV corrections (`blueprints/data_lab.py`) |
 | module_template | `/module_name` | **disabled** scaffolding (`MODULE_CONFIG['enabled']=False`) |
@@ -131,11 +134,13 @@ sequenceDiagram
 | Process model | Single WSGI thread; scheduled work = separate cron task `python tools/maintenance.py backup-daily` | `wsgi.py:24–33` |
 | Journal mode | WAL locally; `DELETE` forced on PA (network /home) | `wsgi.py:41–49` |
 | CI/CD | **none in repo** (no `.github/`, no Dockerfile) — manual zip + manifest | `BUILD_INFO.txt`, `MANIFEST_SHA256.txt` |
+| Outbound | `*.turso.io` over https through PythonAnywhere's proxy (allow-listed on free accounts); add-on only | ADR-0007 |
 
 ## 7. Patterns & boundaries
 
 - **Services, not fat routes**: business logic in `app/services/*` (largest: `profit_loss.py` 3850 lines).
 - **Feature-pack auto-discovery**: `blueprints/*` with `MODULE_CONFIG` (`enabled: False` respected — `utils/module_loader.py:52`).
+- **Add-on with an external inbox**: `blueprints/offline_sync/` is dormant unless configured, does no network or database work at import time, starts no threads, and keeps its only table at Turso (ADR-0007).
 - **Two physical DBs, no cross-bind FKs**: tracking tables name-snapshot masters (`models/tasker.py`, `SDLC/04`).
 - **Data isolation**: wipe registry classifies BUSINESS/PRESERVED/TRACKING (`app/services/full_wipe.py`).
 - **Defense-in-depth hooks**: CSRF → permission floor → read-only → busy-retry.
@@ -153,3 +158,4 @@ sequenceDiagram
 | Date | Change | By | Related CHANGELOG entry |
 |------|--------|----|-------------------------|
 | 2026-12-10 | Initial architecture doc from boot/route/model extraction | AI agent (Arena) | CHG-0001 |
+| 2026-12-22 | Added offline_sync add-on row, external Turso store note, outbound row and pattern | AI agent (Arena) | CHG-0019 |

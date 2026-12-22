@@ -1,0 +1,38 @@
+---
+title: ADR-0007 — Offline entry on phones as an auto-loaded add-on with a Turso inbox (no new ERP table)
+doc_version: 1.0.0
+last_updated: 2026-12-22
+owner: UNVERIFIED
+status: accepted
+update_triggers: offline-sync design, Turso table, sync driver or hosting-limit change
+---
+
+# ADR-0007: Offline entry on phones as an auto-loaded add-on with a Turso inbox
+
+- **Date:** 2026-12-22
+- **Status:** Accepted (owner chose each point below while the add-on was designed; the open points at the end are decided in build step 4)
+- **Context:** Staff want to type entries (first: payment promises) on a phone with weak or no signal, and have them reach the ERP later without duplicates. The ERP runs on the PythonAnywhere **free** tier: one web app, one worker, no background threads in the web process, 512 MB disk, outbound internet only to allow-listed hosts (`*.turso.io` is on the list). The ERP database is SQLite, the backup and wipe code works from fixed table lists and aborts on unknown tables (ADR-0005), and feature packs under `blueprints/` are auto-discovered (ADR-0004). The owner already has a Turso database (URL + token, never shared with the AI agent or stored in the repo).
+- **Decision:**
+  1. **Inside the ERP, as an add-on package** `blueprints/offline_sync/` found by the module loader (ADR-0004). The free plan allows one web app, so a second app is not possible. The add-on is dormant when no Turso settings exist, and deleting the folder removes it. Existing files change only where unavoidable (`requirements*.txt`, later about 3 lines in `templates/layout.html`).
+  2. **Turso holds exactly one table, `sync_inbox`** (14 columns, locked with the owner in build step 1; see 08_DATA_MODEL §3a). It is a delivery inbox, not a second copy of the business data. The ERP's SQLite stays the single source of truth (ADR-0001). **No new ERP table** (a logbook table would have to join the backup and wipe lists, ADR-0005); posting idempotency uses the phone's tag stored in the promise's own event row plus Turso `status` / `posted_ref`.
+  3. **Driver: a thin `requests` client for Turso's HTTP API** (`POST <url>/v2/pipeline`, Bearer token), in `blueprints/offline_sync/db.py` with `execute`, `execute_each`, `batch` (one all-or-nothing transaction), and `close`. The owner declined `libsql-client`: it relies on threads (reported to hang in PythonAnywhere web processes, PythonAnywhere forum topic 36376), is about 121 MB, and its upstream repository is archived. `requests` adds about 3.5 MB (measured 2026-12-22 on Python 3.11), follows the PythonAnywhere proxy settings, and every call is one short, finished request that closes its server-side stream. No embedded replicas on the server.
+  4. **Idempotent by design:** `client_uuid` is `UNIQUE`; a repeat send never makes a second row. Edits use last-write-wins on `updated_at`, but only while a row is `pending` or `rejected` and only for its author; a `posted` row is locked (build step 4 implements and tests the rule).
+  5. **Plain data rules:** money as whole paisa integers, times as UTC text `YYYY-MM-DDTHH:MM:SS.mmmZ`, `created_by` filled by the server from the login (never by the phone).
+  6. **Secrets only in environment variables** `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`. The token is never logged or printed (output shows only its length); the address must be https (plain http only for localhost); a token pasted into the address variable is refused with an explanation.
+  7. **Tests never need a Turso account:** a local SQLite-file stand-in (`OFFLINE_SYNC_LOCAL_DB`, tests and laptops only) and a protocol-faithful fake Turso server in `tests/`. The live connection is checked by the owner with `tools/turso_check.py`.
+- **Alternatives rejected:** a second PythonAnywhere app (not allowed on free); `libsql-client` (above); embedded local replicas on the server (owner constraint); a new ERP-side posted-log table (backup/wipe conflict); a queue with no Turso at all (the owner wants Turso as the remote database).
+- **Consequences:**
+  - Works inside the free-tier limits and leaves backups and wipes untouched.
+  - One more runtime dependency (`requests` plus four small packages, pinned in `requirements-lock.txt`).
+  - Business-sensitive text (party names, amounts, notes) now also sits at a third party until posted rows are cleaned up; see risk R-016 in 22_RISK_REGISTER. `sync_inbox` is outside the ERP's backups.
+  - Two stores can briefly disagree (entry posted in the ERP, still `pending` in Turso after a crash); posting must be repeat-safe (R-017).
+  - Turso plan limits apply (not measured here).
+- **Verification status (2026-12-22):** The client was written from Turso's published protocol (HTTP v2 / Hrana) and is covered by 191 automatic tests, including a fake server that rejects malformed requests. **It has not yet been run against a live Turso database**; the owner runs `python tools/turso_check.py` on PythonAnywhere and reports PASS or FAIL before build step 4 starts.
+- **Open points (decided in build step 4, owner to answer):** post into the ERP inside `/api/sync` or by a manual "Post pending" button; how to treat promises whose due time has already passed when they sync (the ERP's `parse_due` rejects past times); how the audit row is recorded (`note_audit_coverage()`; editing `app/hooks.py` is not on the approved list).
+- **Evidence:** `blueprints/offline_sync/{__init__,config,db,local_db,schema}.py`, `tools/turso_check.py`, `tests/test_offline_sync_*.py`, `tests/offline_sync_fake_turso.py`, `requirements.txt`, `requirements-lock.txt`.
+
+## Change History (append-only)
+
+| Date | Change | By | Related CHANGELOG entry |
+|------|--------|----|-------------------------|
+| 2026-12-22 | Recorded the offline add-on, the Turso `sync_inbox` inbox and the `requests` driver (build step 3 of 6) | AI agent (Arena) | CHG-0019 |

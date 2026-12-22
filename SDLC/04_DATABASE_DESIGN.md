@@ -1,6 +1,6 @@
 # 04 · Database Design
 
-> Last updated: 2026-12-16 · Doc version: 1.0.1
+> Last updated: 2026-12-22 · Doc version: 1.0.2
 
 > **LIVING DOCUMENT** — see [README THE RULE](README.md).
 > **New table → add it here AND classify it in `app/services/full_wipe.py`
@@ -93,9 +93,14 @@ Design rules (non-negotiable):
 
 Restore/import always **split** the tracking tables back to `ams_tracking.db`.
 
+## 7. External store - Turso `sync_inbox` (offline-sync add-on, not an ERP table)
+
+The offline-entry add-on (`blueprints/offline_sync/`, ADR-0007) keeps ONE table at a Turso database reached over https (`TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN`): `sync_inbox`, 14 columns, defined in `blueprints/offline_sync/schema.py`. It is a delivery inbox for entries typed on phones (`pending` -> `posted` / `rejected`). It is **not** part of the 87 + 11 tables above, so it is deliberately **not** classified in `app/services/full_wipe.py` and is **not** in the backups. Column-by-column description: `sdlc-software-development-loop-cycle/08_DATA_MODEL_AND_DB.md` section 3a.
+
 ---
 
 ## Change log (append-only — never rewrite)
 
 - 2026-12-10 · Document created from recursive app study (87+11 tables counted live) · arena/cad15de0-amsv6 · (initial)
 - 2026-12-16 · Cancellation lot metadata and active allocation preservation documented · arena/b378969f-amsv6 — CHG-0010 · 04_DATABASE_DESIGN.md
+- 2026-12-22 · Offline-entry add-on step 3 of 6: Turso connection layer, sync_inbox definition (external Turso table, not an ERP table), tools/turso_check.py, requests dependency; no ERP table, route or page added · CHG-0019 / ADR-0007 / arena/f2b27980-ams-turso · 03_ARCHITECTURE_DESIGN.md, 04_DATABASE_DESIGN.md, 07_TESTING_QA.md, 09_OPERATIONS_RUNBOOK.md
