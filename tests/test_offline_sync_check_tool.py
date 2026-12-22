@@ -5,10 +5,13 @@ on this machine) and against the local test file.  The most important promises:
 it says PASS or FAIL clearly, it never prints the token, it leaves no test row
 behind, and it never touches rows or tables that are not its own.
 """
+import getpass
 import io
 import json
+import os
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 
 import pytest
@@ -131,11 +134,13 @@ def test_local_test_file_mode_passes_with_a_clear_warning(tmp_path):
 
 
 # ------------------------------------------------------------- FAIL ----
-def test_nothing_set_fails_at_step_1_and_shows_how_to_set_it_without_asking_for_secrets():
-    code, text = run_tool({})
+def test_nothing_set_and_nobody_to_ask_fails_at_step_1_without_command_lines_to_copy():
+    code, text = run_tool({})  # no console to ask in, e.g. started from a script
     assert code == 1
     assert "FAIL - stopped at step 1 of 5" in text
-    assert "export TURSO_DATABASE_URL=" in text and "read -rs" in text  # the token is typed hidden, never on the command line
+    assert "it will ask you" in text and "TURSO_DATABASE_URL" in text and "TURSO_AUTH_TOKEN" in text
+    # the old "export ... / read -rs -p ..." lines were easy to get wrong (the token ended up on screen): never shown again
+    assert "export " not in text and "read -rs" not in text
     assert "Nothing in your database was changed" in text
 
 
@@ -235,3 +240,253 @@ def test_help_works_and_the_script_can_be_started_from_another_folder(tmp_path):
         cwd=tmp_path, capture_output=True, text=True, timeout=60,
     )  # fmt: skip
     assert done.returncode == 0 and "Turso" in done.stdout
+
+
+# --------------------------------------------- asking for the address and the token ----
+def scripted(*answers):
+    """A stand-in for the hidden prompt: hands out the answers in order and remembers the questions."""
+    queue = list(answers)
+
+    def ask(prompt):
+        ask.asked.append(prompt)
+        if not queue:
+            raise AssertionError(f"asked an unexpected question: {prompt!r}")
+        value = queue.pop(0)
+        if isinstance(value, BaseException):
+            raise value
+        return value
+
+    ask.asked, ask.left = [], queue
+    return ask
+
+
+def run_asking(environ, *answers):
+    out = io.StringIO()
+    ask = scripted(*answers)
+    code = turso_check.main([], environ=environ, stdout=out, ask_hidden=ask)
+    return code, out.getvalue(), ask
+
+
+def questions(ask):
+    return [prompt.strip() for prompt in ask.asked]
+
+
+def test_asking_for_both_passes_and_the_token_never_appears_on_screen(fake):
+    code, text, ask = run_asking({}, fake.url, TOKEN)
+    assert code == 0, text
+    assert "PASS - Turso is ready for the offline-sync add-on." in text
+    assert questions(ask) == ["Address:", "Token:"] and ask.left == []
+    assert TOKEN not in text
+    assert f"the token has {len(TOKEN)} characters (it is not shown)" in text
+    assert f"Got it: {fake.url}" in text  # the address is shown back so the person can see what was understood
+    assert "Before I start" in text and "NOTHING shows on the screen" in text
+    for number in range(1, 6):
+        assert f"[{number}/5]" in text
+
+
+def test_only_what_is_missing_is_asked(fake):
+    code, text, ask = run_asking({"TURSO_DATABASE_URL": fake.url}, TOKEN)
+    assert code == 0 and questions(ask) == ["Token:"]
+    assert "Using the address already set in this console" in text and TOKEN not in text
+
+    code, text, ask = run_asking({"TURSO_AUTH_TOKEN": TOKEN}, fake.url)
+    assert code == 0 and questions(ask) == ["Address:"]
+    assert "Using the token already set in this console" in text and TOKEN not in text
+
+
+def test_an_empty_setting_left_over_in_the_console_counts_as_missing(fake):
+    # "export TURSO_AUTH_TOKEN" after an empty "read" leaves an empty setting behind
+    code, text, ask = run_asking({"TURSO_DATABASE_URL": fake.url, "TURSO_AUTH_TOKEN": ""}, TOKEN)
+    assert code == 0 and questions(ask) == ["Token:"]
+
+
+def test_nothing_is_asked_when_both_settings_are_already_there_and_it_says_so(fake):
+    code, text, ask = run_asking(turso_env(fake))
+    assert code == 0 and ask.asked == [] and "Before I start" not in text
+    # leftovers from an earlier try must not be used silently: say it, and say how to clear them
+    assert "already set in this console" in text and "unset TURSO_DATABASE_URL TURSO_AUTH_TOKEN" in text
+    assert TOKEN not in text
+
+
+def test_local_test_file_mode_never_asks(tmp_path):
+    code, text, ask = run_asking({"OFFLINE_SYNC_LOCAL_DB": str(tmp_path / "local.db")})
+    assert code == 0 and ask.asked == []
+
+
+@pytest.mark.parametrize(
+    "bad, explained_as",
+    [
+        ("libsql://<your-database>.turso.io", "fill-in marks"),
+        ("libsql://<your-database>.[turso.io](http://turso.io)", "fill-in marks"),
+        ("libsql://x.[turso.io](http://turso.io)", "link text"),
+        ("ams-erp-sync", "only a name"),
+        (TOKEN, "That is the TOKEN, not the address"),
+        ("", "Nothing arrived"),
+    ],
+)
+def test_a_wrong_address_is_explained_and_asked_again(fake, bad, explained_as):
+    code, text, ask = run_asking({}, bad, fake.url, TOKEN)
+    assert code == 0, text
+    assert explained_as in text
+    assert questions(ask) == ["Address:", "Address:", "Token:"]
+    assert TOKEN not in text  # not even when the token was pasted into the address question
+    assert "TURSO_DATABASE_URL" not in text  # somebody answering a question was never told about a setting
+
+
+@pytest.mark.parametrize(
+    "bad, explained_as",
+    [
+        ("", "Nothing arrived"),
+        ("libsql://x.turso.io", "looks like the ADDRESS"),
+        ("abc def", "space or a line break"),
+        ("abc\ndef", "space or a line break"),
+    ],
+)
+def test_a_wrong_token_is_explained_and_asked_again(fake, bad, explained_as):
+    code, text, ask = run_asking({}, fake.url, bad, TOKEN)
+    assert code == 0, text
+    assert explained_as in text
+    assert questions(ask) == ["Address:", "Token:", "Token:"]
+    assert "abc def" not in text and "abc\ndef" not in text
+
+
+def test_quotes_spaces_and_a_line_break_around_what_was_pasted_are_forgiven(fake):
+    code, text, ask = run_asking({}, f"  '{fake.url}'  ", f' "{TOKEN}"\n')
+    assert code == 0, text
+    assert questions(ask) == ["Address:", "Token:"]
+
+
+def test_a_token_that_does_not_look_like_one_gets_a_note_but_is_still_tried(fake):
+    code, text, ask = run_asking({}, fake.url, "a-wrong-token-" + "9" * 120)
+    assert code == 1 and "stopped at step 2 of 5" in text and "refused the token" in text  # Turso decides
+    assert "Note: Turso tokens usually start with eyJ" in text
+    assert "a-wrong-token-" not in text
+
+
+def test_a_wrong_token_typed_at_the_prompt_is_refused_at_step_2_in_plain_words(fake):
+    code, text, _ask = run_asking({}, fake.url, "eyJ" + "x" * 150)
+    assert code == 1 and "stopped at step 2 of 5" in text
+    assert "refused the token" in text and "Create token" in text
+    assert "turso db tokens create" not in text  # no command-line tool is needed
+    assert "Note: Turso tokens usually" not in text  # it has the usual look, so no note
+    assert "Nothing in your database was changed" in text
+
+
+@pytest.mark.parametrize(
+    "answers, said",
+    [
+        (["", "", ""], "No usable address was given after 3 tries"),
+        (["bad address <>", "ams-erp-sync", ""], "No usable address was given after 3 tries"),
+        ([EOFError(), EOFError(), EOFError()], "No usable address was given after 3 tries"),
+    ],
+)
+def test_three_bad_answers_stop_before_step_1_and_change_nothing(fake, answers, said):
+    code, text, _ask = run_asking({}, *answers)
+    assert code == 1
+    assert said in text and "FAIL - stopped before step 1." in text
+    assert "Nothing in your database was changed" in text
+    assert "[1/5]" not in text and "FAILED" not in text
+    assert rows(fake, "SELECT name FROM sqlite_master WHERE name = 'sync_inbox'") == []
+
+
+def test_three_bad_tokens_also_stop_before_step_1(fake):
+    code, text, ask = run_asking({}, fake.url, "", "", "")
+    assert code == 1 and "No usable token was given after 3 tries" in text
+    assert "FAIL - stopped before step 1." in text and "[1/5]" not in text
+    assert questions(ask) == ["Address:", "Token:", "Token:", "Token:"]
+
+
+def test_ctrl_c_while_being_asked_stops_politely_and_changes_nothing(fake):
+    code, text, _ask = run_asking({}, fake.url, KeyboardInterrupt())
+    assert code == 1
+    assert "You stopped the check" in text and "FAIL - stopped before step 1." in text
+    assert "Nothing in your database was changed" in text and "Traceback" not in text
+
+
+def test_ctrl_c_in_the_middle_of_the_check_still_removes_the_test_row(fake, monkeypatch):
+    real = turso_check.ensure_schema
+
+    def create_then_stop(client):
+        real(client)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(turso_check, "ensure_schema", create_then_stop)
+    code, text = run_tool(turso_env(fake))
+    assert code == 1 and "You stopped the check" in text and "stopped at step 3 of 5" in text
+    assert rows(fake) == []
+
+
+def test_the_token_is_scrubbed_from_a_failure_even_before_the_settings_were_read(fake, monkeypatch):
+    # an unexpected problem while asking must not carry the token to the screen either
+    def explode(*args, **kwargs):
+        raise RuntimeError(f"odd {TOKEN} odd")
+
+    monkeypatch.setattr(turso_check, "normalize_url", explode)
+    code, text, _ask = run_asking({"TURSO_AUTH_TOKEN": TOKEN}, "libsql://a.turso.io")
+    assert code == 1 and "Unexpected problem (RuntimeError)" in text
+    assert TOKEN not in text and "****" in text
+
+
+def test_the_real_prompt_refuses_to_run_where_typing_cannot_be_hidden(monkeypatch):
+    def cannot_hide(prompt="", stream=None):
+        warnings.warn("Can not control echo on the terminal.", getpass.GetPassWarning)
+        return "this must never be read"
+
+    monkeypatch.setattr(turso_check.getpass, "getpass", cannot_hide)
+    with pytest.raises(turso_check.Failed) as caught:
+        turso_check.terminal_hidden_prompt("Token: ")
+    assert "cannot hide" in caught.value.what
+
+
+def test_the_script_does_not_wait_for_typing_when_there_is_no_console():
+    env = {k: v for k, v in os.environ.items() if not k.startswith("TURSO_") and k != "OFFLINE_SYNC_LOCAL_DB"}
+    done = subprocess.run(
+        [sys.executable, "tools/turso_check.py"], cwd=REPO, env=env,
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60,
+    )  # fmt: skip
+    assert done.returncode == 1 and "stopped at step 1 of 5" in done.stdout
+    assert "Before I start" not in done.stdout  # it did not try to ask anything
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a Unix pseudo-terminal")
+def test_in_a_real_terminal_the_questions_are_hidden_and_the_check_passes(fake):
+    """The real script in a real (pseudo) terminal, typed into like a person would:
+    wait for each question, type the answer, and prove the token never appeared on the screen."""
+    import pty
+    import select
+    import time
+
+    env = {k: v for k, v in os.environ.items() if not k.startswith("TURSO_") and k != "OFFLINE_SYNC_LOCAL_DB"}
+    env.update(NO_PROXY="127.0.0.1,localhost", no_proxy="127.0.0.1,localhost", PYTHONUNBUFFERED="1")
+    pid, master = pty.fork()
+    if pid == 0:  # the child becomes the script (nothing else runs in it)
+        os.chdir(REPO)
+        os.execve(sys.executable, [sys.executable, "tools/turso_check.py"], env)
+
+    plan = [(b"Address: ", fake.url.encode() + b"\n"), (b"Token: ", TOKEN.encode() + b"\n")]
+    seen, answered, deadline = b"", 0, time.monotonic() + 90
+    try:
+        while time.monotonic() < deadline:
+            if select.select([master], [], [], 0.5)[0]:
+                try:
+                    chunk = os.read(master, 4096)
+                except OSError:  # Linux says this when the child has finished
+                    break
+                if not chunk:
+                    break
+                seen += chunk
+            if answered < len(plan) and plan[answered][0] in seen:
+                os.write(master, plan[answered][1])  # typed only AFTER the question is showing (echo is off by then)
+                answered += 1
+        _, status = os.waitpid(pid, 0)
+    finally:
+        try:
+            os.kill(pid, 9)  # only if something went wrong and it is still running
+        except OSError:
+            pass
+    screen = seen.decode("utf-8", "replace")
+    assert answered == 2, screen
+    assert os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, screen
+    assert "PASS - Turso is ready for the offline-sync add-on." in screen
+    assert TOKEN not in screen  # THE point: what was pasted at the Token question never showed
+    assert f"the token has {len(TOKEN)} characters (it is not shown)" in screen

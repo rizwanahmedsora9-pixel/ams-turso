@@ -274,7 +274,8 @@ def test_a_wrong_token_is_reported_as_an_auth_error_without_echoing_it(fake):
     with db.TursoClient(fake.url, "wrong-token-123") as client:
         with pytest.raises(TursoAuthError) as caught:
             client.execute("SELECT 1")
-    assert "refused the token" in str(caught.value) and "turso db tokens create" in str(caught.value)
+    assert "refused the token" in str(caught.value) and "Create token" in str(caught.value)
+    assert "turso db tokens create" not in str(caught.value)  # most people use the website, not the command-line tool
     assert secret_free(caught.value, "wrong-token-123", TOKEN)
     assert isinstance(caught.value, TursoConnectionError)  # auth problems are connection-level problems
 

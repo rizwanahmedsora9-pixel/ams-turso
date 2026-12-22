@@ -148,3 +148,37 @@ def test_reads_the_real_environment_when_none_is_given(monkeypatch):
     assert load_settings().mode == "off"
     monkeypatch.setenv("OFFLINE_SYNC_LOCAL_DB", "/tmp/y.db")
     assert load_settings().mode == "local"
+
+
+# ----------------------------------------- the usual copy/paste slips get a plain explanation ----
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        ("libsql://<your-database>.turso.io", "fill-in marks"),  # the example from the instructions, not replaced
+        ("libsql://<your-database>.[turso.io](http://turso.io)", "fill-in marks"),  # exactly what a chat window pasted once
+        ("libsql://my-db.[turso.io](http://turso.io)", "link text"),
+        ("[libsql://my-db.turso.io](http://my-db.turso.io)", "link text"),
+        ("ams-erp-sync", "only a name"),  # the database name, not its address
+        ("libsql://ams-erp-sync", "only a name"),
+    ],
+)
+def test_common_copy_and_paste_slips_get_a_plain_explanation(raw, expected):
+    with pytest.raises(ConfigError, match=expected):
+        normalize_url(raw)
+    with pytest.raises(ConfigError, match=expected):
+        load_settings({"TURSO_DATABASE_URL": raw, "TURSO_AUTH_TOKEN": TOKEN})
+
+
+def test_the_error_names_the_address_the_way_the_caller_asks():
+    with pytest.raises(ConfigError) as as_a_setting:
+        normalize_url("ams-erp-sync")
+    assert str(as_a_setting.value).startswith("TURSO_DATABASE_URL is only a name")
+    with pytest.raises(ConfigError) as as_an_answer:
+        normalize_url("ams-erp-sync", what="That")  # a person typed it into a question
+    assert str(as_an_answer.value).startswith("That is only a name")
+
+
+def test_a_missing_token_is_explained_without_a_command_line_tool():
+    with pytest.raises(ConfigError) as caught:
+        load_settings({"TURSO_DATABASE_URL": "libsql://a.turso.io"})
+    assert "Create token" in str(caught.value) and "turso db" not in str(caught.value)

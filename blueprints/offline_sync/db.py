@@ -331,7 +331,7 @@ class TursoClient:
             data = response.json()
         except ValueError:
             raise TursoConnectionError(
-                f"{self.host} did not answer in the expected format. Is TURSO_DATABASE_URL the database address?"
+                f"{self.host} did not answer in the expected format. Is that the database address (TURSO_DATABASE_URL)?"
             ) from None
         results = data.get("results") if isinstance(data, dict) else None
         if not isinstance(results, list) or len(results) < len(wire_requests):
@@ -357,7 +357,7 @@ class TursoClient:
             return TursoConnectionError(f"{host} did not answer within {self._timeout[1]:g} seconds.")
         if isinstance(exc, errors.ConnectionError):
             return TursoConnectionError(
-                f"Could not connect to {host}. Check TURSO_DATABASE_URL and the internet connection."
+                f"Could not connect to {host}. Check the database address (TURSO_DATABASE_URL) and the internet connection."
             )
         return TursoConnectionError(f"Could not talk to {host} ({type(exc).__name__}).")
 
@@ -380,10 +380,10 @@ class TursoClient:
         status, host, detail = response.status_code, self.host, self._detail(response)
         if status in (401, 403):
             return TursoAuthError(
-                f"Turso refused the token (HTTP {status}). Make a new one with:  turso db tokens create <your-database-name>"
+                f"Turso refused the token (HTTP {status}). Copy it again from the Turso website, or make a new one (your database page, Create token). It must be a token of THIS database."
             )
         if status == 404:
-            return TursoConnectionError(f"{host} says there is no such database (HTTP 404). Check TURSO_DATABASE_URL.")
+            return TursoConnectionError(f"{host} says there is no such database (HTTP 404). Check the database address (TURSO_DATABASE_URL).")
         if status == 429:
             return TursoConnectionError(f"Turso says too many requests or the plan limit is reached (HTTP 429). {detail}".strip())
         if 300 <= status < 400:

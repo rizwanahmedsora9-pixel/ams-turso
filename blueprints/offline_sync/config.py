@@ -79,20 +79,36 @@ def _clean(value) -> str:
     return text
 
 
+clean_value = _clean  # public name, used by tools/turso_check.py for what a person pastes into a prompt
+
+
 def _is_loopback(host: str) -> bool:
     return host in _LOOPBACK_HOSTS
 
 
-def normalize_url(raw: str) -> str:
+def normalize_url(raw: str, what: str = ENV_URL) -> str:
     """Turn what Turso shows you (libsql://...) into the https address we call.
 
     ``libsql://my-db-my-org.turso.io``  ->  ``https://my-db-my-org.turso.io``
+
+    ``what`` is how the address is named in error messages: the setting's name for the
+    environment variable, or a plain word ("That") when a person typed it into a prompt.
     """
     text = _clean(raw)
     if text.startswith("eyJ"):
         raise ConfigError(
-            f"{ENV_URL} looks like the secret token, not the address. "
+            f"{what} looks like the secret token, not the address. "
             f"The address starts with libsql:// or https://. The token belongs in {ENV_TOKEN}."
+        )
+    if "<" in text or ">" in text:  # the "fill in your own" marks of an example were left in
+        raise ConfigError(
+            f"{what} still has the fill-in marks < and >. Replace the whole <your-database> part "
+            "with your real database address. Example: libsql://my-db-my-org.turso.io"
+        )
+    if "](" in text:  # a chat or web page turned the address into a link: [text](http://...)
+        raise ConfigError(
+            f"{what} has link text mixed in ( [ ... ]( ... ) ). Copy only the plain address. "
+            "Example: libsql://my-db-my-org.turso.io"
         )
     if "://" not in text:
         text = "https://" + text  # forgive a missing scheme
@@ -101,16 +117,21 @@ def normalize_url(raw: str) -> str:
         parts = urlsplit(text)
         port = parts.port
     except ValueError:
-        raise ConfigError(f"{ENV_URL} is not a valid address. Example: libsql://my-db-my-org.turso.io") from None
+        raise ConfigError(f"{what} is not a valid address. Example: libsql://my-db-my-org.turso.io") from None
 
     host = (parts.hostname or "").lower()
     if not host:
-        raise ConfigError(f"{ENV_URL} has no server name. Example: libsql://my-db-my-org.turso.io")
+        raise ConfigError(f"{what} has no server name. Example: libsql://my-db-my-org.turso.io")
+    if "." not in host and not _is_loopback(host):  # the database NAME was copied, not the address
+        raise ConfigError(
+            f"{what} is only a name, not the full address. The full address looks like "
+            "libsql://my-db-my-org.turso.io - copy it from your database page on the Turso website."
+        )
     if parts.username or parts.password:
-        raise ConfigError(f"{ENV_URL} must not contain a user name or password. Put the token in {ENV_TOKEN}.")
+        raise ConfigError(f"{what} must not contain a user name or password. Put the token in {ENV_TOKEN}.")
     if "authtoken" in {key.lower() for key in parse_qs(parts.query)}:
         raise ConfigError(
-            f"{ENV_URL} contains '?authToken=...'. Remove that part and put the token in {ENV_TOKEN} instead."
+            f"{what} contains '?authToken=...'. Remove that part and put the token in {ENV_TOKEN} instead."
         )
 
     scheme = parts.scheme.lower()
@@ -120,7 +141,7 @@ def normalize_url(raw: str) -> str:
         scheme = "http"  # a test server on this very machine
     else:
         raise ConfigError(
-            f"{ENV_URL} must start with libsql:// or https:// (plain http is only allowed for localhost)."
+            f"{what} must start with libsql:// or https:// (plain http is only allowed for localhost)."
         )
 
     shown_host = f"[{host}]" if ":" in host else host  # IPv6 needs brackets
@@ -156,7 +177,7 @@ def load_settings(environ=None) -> Settings:
         url = normalize_url(url_raw)
         if not token and not _is_loopback(urlsplit(url).hostname or ""):
             raise ConfigError(
-                f"{ENV_TOKEN} is missing. Create one with:  turso db tokens create <your-database-name>"
+                f"{ENV_TOKEN} is missing. Make one on the Turso website (your database page, Create token)."
             )
         if any(ch.isspace() for ch in token):
             raise ConfigError(f"{ENV_TOKEN} contains a space or line break. Copy it again as one single line.")

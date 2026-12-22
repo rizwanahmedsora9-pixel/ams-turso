@@ -1,6 +1,6 @@
 ---
 title: Risk Register
-doc_version: 1.0.1
+doc_version: 1.0.2
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -32,6 +32,7 @@ Likelihood/Impact: L/M/H. Owner `UNVERIFIED` (assume repo maintainer).
 | R-017 | ERP and Turso inbox disagree after a crash between "posted in ERP" and "marked posted in Turso" -> duplicate posting | M | M | planned: phone tag stored in the promise's own event row in the same commit, plus Turso `status` / `posted_ref` | implement and test in build step 4 | ADR-0007 |
 | R-018 | Turso, its plan limits, or the PythonAnywhere proxy block syncing | M | L | entries stay queued on the phone and retry; plain-words errors; `tools/turso_check.py` | measure plan limits; runbook in build step 6 | `db.py` |
 | R-019 | Turso client verified only against a fake server (no live run yet) | M | M | fake rejects malformed requests; client follows the published HTTP v2 protocol | owner runs `tools/turso_check.py` on PythonAnywhere before step 4 | KI-017 |
+| R-020 | The Turso token is shown on a screen or pasted into a chat by mistake (it happened once, 2026-12-22) | M | M | the check asks for it in a hidden prompt; no command line ever contains a secret; a leaked token can be replaced (new database while empty) | add a token-rotation routine before real business data is stored (build step 6) | SEC-012 |
 
 ## Change History (append-only)
 
@@ -39,3 +40,4 @@ Likelihood/Impact: L/M/H. Owner `UNVERIFIED` (assume repo maintainer).
 |------|--------|----|-------------------------|
 | 2026-12-10 | 15 risks registered from study | AI agent (Arena) | CHG-0001 |
 | 2026-12-22 | Added R-016..R-019 (Turso data exposure, two-store drift, outage, unverified live client) | AI agent (Arena) | CHG-0019 |
+| 2026-12-22 | Added R-020 (token shown or pasted by mistake) | AI agent (Arena) | CHG-0020 |

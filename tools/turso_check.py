@@ -4,15 +4,18 @@
 Run it in a Bash console (on PythonAnywhere, or on your own computer) from the
 project folder, with the virtualenv switched on:
 
-    cd ~/ams
-    source venv/bin/activate
-    export TURSO_DATABASE_URL='libsql://<your-database>.turso.io'
-    read -rs -p "Paste the token (nothing shows), then Enter: " TURSO_AUTH_TOKEN; export TURSO_AUTH_TOKEN; echo
+    source .venv/bin/activate        (use the path of your own virtualenv)
     python tools/turso_check.py
+
+It asks for the two things it needs from your Turso account: the database ADDRESS
+(starts with libsql://) and the TOKEN (the secret).  Both go into hidden prompts, so
+nothing you paste shows on the screen, nothing lands in the console history and nothing
+is saved.  (When TURSO_DATABASE_URL and TURSO_AUTH_TOKEN are already set in the
+environment it asks for nothing, which is also how a script can run it.)
 
 What it does, in order:
 
-    1  reads the two settings above (and never prints the token)
+    1  reads the two settings (and never prints the token)
     2  connects to Turso and says hello
     3  creates the table "sync_inbox" if it is not there yet  <- the ONLY lasting change
     4  writes one marked test row and reads it back
@@ -25,10 +28,13 @@ It ends with PASS (exit code 0) or FAIL (exit code 1) and says what to do next.
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
+import os
 import sys
 import time
 import uuid
+import warnings
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -37,7 +43,15 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 try:
-    from blueprints.offline_sync.config import ConfigError, load_settings
+    from blueprints.offline_sync.config import (
+        ENV_LOCAL_DB,
+        ENV_TOKEN,
+        ENV_URL,
+        ConfigError,
+        clean_value,
+        load_settings,
+        normalize_url,
+    )
     from blueprints.offline_sync.db import (
         TursoAuthError,
         TursoConnectionError,
@@ -49,20 +63,29 @@ try:
 except ImportError as exc:  # nearly always: the virtualenv is not switched on
     sys.exit(
         f"Could not load the app code ({type(exc).__name__}: {exc}).\n"
-        "Did you switch on the virtualenv first?   cd ~/ams && source venv/bin/activate"
+        "The usual cause: the virtualenv is not switched on, or Flask is not installed in it.\n"
+        "Switch it on (for example:  source .venv/bin/activate ) and run:  pip install flask requests"
     )
 
 STEPS = 5
 MARK = "_selfcheck"  # entity_type of the test row: the only kind of row this tool ever deletes
 
+# Shown only when this check cannot ask (no console window to type into, e.g. it runs inside a script).
 HOW_TO_SET = """\
-Set the two settings like this, then run this check again (the token is typed without showing on screen):
+Run this check from a console window: it will ask you for the address and the token.
+(A script can set the two environment variables TURSO_DATABASE_URL and TURSO_AUTH_TOKEN instead.)
+"""
 
-    export TURSO_DATABASE_URL='libsql://<your-database>.turso.io'
-    read -rs -p "Paste the token, then press Enter: " TURSO_AUTH_TOKEN; export TURSO_AUTH_TOKEN; echo
+MAX_TRIES = 3  # a person gets this many tries per question
 
-Get the address with:   turso db show <your-database> --url
-Make a token with:      turso db tokens create <your-database>
+INTRO = """\
+
+Before I start, I need two things from your Turso account.
+They are used for this check only. They are not saved anywhere.
+Open your database on the Turso website and copy them from there.
+
+Paste each one when asked, then press Enter.
+NOTHING shows on the screen while you paste. That is normal: it keeps your secret safe.
 """
 
 
@@ -79,12 +102,18 @@ def _now() -> str:
     return moment.strftime("%Y-%m-%dT%H:%M:%S.") + f"{moment.microsecond // 1000:03d}Z"
 
 
-def main(argv=None, environ=None, stdout=None) -> int:
+def main(argv=None, environ=None, stdout=None, ask_hidden=None) -> int:
+    """Run the check and return the exit code (0 = PASS, 1 = FAIL).
+
+    ``ask_hidden(prompt)`` reads one line without showing it (getpass).  When it is given,
+    a missing address or token is asked for; when it is None, a missing setting is a FAIL.
+    """
     parser = argparse.ArgumentParser(
         description="Check that this computer can use your Turso database (see the top of this file)."
     )
     parser.parse_args(argv)  # no options: this only gives you --help
     out = stdout or sys.stdout
+    env = os.environ if environ is None else environ
 
     def say(text: str = "") -> None:
         print(text, file=out, flush=True)
@@ -102,16 +131,18 @@ def main(argv=None, environ=None, stdout=None) -> int:
     created_table = False
 
     def scrub(text: str) -> str:
-        token = getattr(settings, "token", "")
+        token = getattr(settings, "token", "") or clean_value(env.get(ENV_TOKEN))
         return text.replace(token, "****") if token else text
 
     say("AMS offline sync - Turso check")
     try:
+        if ask_hidden is not None:  # 0 - ask for what is missing (step 0 changes nothing)
+            env = _ask_for_missing(env, say, ask_hidden)
         # 1 ---------------------------------------------------------------
         step = 1
         begin(1, "Reading the settings")
         try:
-            settings = load_settings(environ)
+            settings = load_settings(env)
         except ConfigError as exc:
             raise Failed(str(exc)) from None
         if settings.mode == "off":
@@ -203,6 +234,10 @@ def main(argv=None, environ=None, stdout=None) -> int:
         say("FAILED")
         _report_failure(say, step, STEPS, scrub(str(exc)), "", created_table, already_shown=True)
         return 1
+    except KeyboardInterrupt:  # Ctrl+C: the finally block below still removes any test row
+        say()
+        _report_failure(say, step, STEPS, "You stopped the check (Ctrl+C).", "", created_table, already_shown=True)
+        return 1
     except Exception as exc:  # a bug or something unforeseen: still never show the token
         say("FAILED")
         _report_failure(
@@ -229,9 +264,116 @@ def main(argv=None, environ=None, stdout=None) -> int:
     return 0
 
 
+def _read(ask_hidden, prompt: str) -> str:
+    """One hidden answer.  Ctrl+D (end of input) counts as an empty answer."""
+    try:
+        return ask_hidden(prompt) or ""
+    except EOFError:
+        return ""
+
+
+def _ask_address(say, ask_hidden) -> str:
+    """Ask for the database address (hidden too: if the TOKEN is pasted here by mistake it must not show)."""
+    say("  1) The database ADDRESS. It starts with libsql://")
+    for _ in range(MAX_TRIES):
+        answer = clean_value(_read(ask_hidden, "     Address: "))
+        if not answer:
+            say("     Nothing arrived. Paste the address (right-click, Paste - or Ctrl+V), then press Enter.")
+            continue
+        if answer.startswith("eyJ"):
+            say("     That is the TOKEN, not the address. The address comes first and starts with libsql://")
+            continue
+        try:
+            url = normalize_url(answer, what="That")
+        except ConfigError as problem:
+            say(f"     {problem}")
+            continue
+        say(f"     Got it: {url}")
+        return url
+    raise Failed(
+        f"No usable address was given after {MAX_TRIES} tries.",
+        "Copy the address again from your database page on the Turso website (it starts with libsql://) "
+        "and run this check again.",
+    )
+
+
+def _ask_token(say, ask_hidden) -> str:
+    """Ask for the token (hidden).  Says how long it is, never what it is."""
+    say("  2) The TOKEN. It is one very long line of letters and numbers.")
+    for _ in range(MAX_TRIES):
+        answer = clean_value(_read(ask_hidden, "     Token: "))
+        if not answer:
+            say("     Nothing arrived. Paste the token (right-click, Paste - or Ctrl+V), then press Enter.")
+            continue
+        if "://" in answer:
+            say("     That looks like the ADDRESS, not the token. The token is a long line that starts with eyJ")
+            continue
+        if any(ch.isspace() for ch in answer):
+            say("     That has a space or a line break inside. The token is ONE long line: copy all of it again.")
+            continue
+        say(f"     Got it: the token has {len(answer)} characters (it is not shown).")
+        if not answer.startswith("eyJ") or len(answer) < 100:
+            say(
+                "     Note: Turso tokens usually start with eyJ and are several hundred characters long. "
+                "If the check says the token was refused, copy it again."
+            )
+        return answer
+    raise Failed(
+        f"No usable token was given after {MAX_TRIES} tries.",
+        "Copy the token again (select all of it) and run this check again.",
+    )
+
+
+def _ask_for_missing(env, say, ask_hidden) -> dict:
+    """Return a copy of ``env`` in which the address and the token are filled in by asking.
+
+    Only what is missing is asked.  Nothing is asked in local-test-file mode, or when both are set.
+    Nothing is saved: the answers live in this copy, for this run only.
+    """
+    env = dict(env)
+    if clean_value(env.get(ENV_LOCAL_DB)):
+        return env
+    need_url = not clean_value(env.get(ENV_URL))
+    need_token = not clean_value(env.get(ENV_TOKEN))
+    if not (need_url or need_token):
+        say()
+        say("Using the address and the token that are already set in this console.")
+        say("(To type new ones instead, run  unset TURSO_DATABASE_URL TURSO_AUTH_TOKEN  and start this check again.)")
+        say()
+        return env
+    say(INTRO)
+    if need_url:
+        env[ENV_URL] = _ask_address(say, ask_hidden)
+    else:
+        say(f"  Using the address already set in this console: {clean_value(env[ENV_URL])}")
+    say()
+    if need_token:
+        env[ENV_TOKEN] = _ask_token(say, ask_hidden)
+    else:
+        say("  Using the token already set in this console.")
+    say()
+    return env
+
+
+def terminal_hidden_prompt(prompt: str) -> str:
+    """getpass, but refuse to carry on if the terminal cannot hide what is typed (it would show the token)."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        try:
+            return getpass.getpass(prompt)
+        except getpass.GetPassWarning:
+            raise Failed(
+                "This console cannot hide what you paste, so the token would show on the screen.",
+                "Use the normal Bash console. Do not start this check from a script or a pipe.",
+            ) from None
+
+
 def _report_failure(say, step, total, what, hint, created_table, already_shown=False) -> None:
-    """Print a FAILED line (unless the step line was already closed) and what to do."""
-    if not already_shown:
+    """Print a FAILED line (unless the step line was already closed) and what to do.
+
+    ``step`` 0 means it stopped while asking questions, before the first step began.
+    """
+    if step and not already_shown:
         say("FAILED")
     say()
     for line in what.splitlines():
@@ -241,7 +383,7 @@ def _report_failure(say, step, total, what, hint, created_table, already_shown=F
         for line in hint.rstrip().splitlines():
             say(f"      {line}" if line.strip() else "")
     say()
-    say(f"FAIL - stopped at step {step} of {total}.")
+    say(f"FAIL - stopped at step {step} of {total}." if step else "FAIL - stopped before step 1.")
     if created_table and step >= 3:
         say("The table sync_inbox was created before the problem; it is harmless and is reused next time.")
     else:
@@ -249,4 +391,5 @@ def _report_failure(say, step, total, what, hint, created_table, already_shown=F
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    at_a_console = sys.stdin.isatty() and sys.stdout.isatty()
+    sys.exit(main(ask_hidden=terminal_hidden_prompt if at_a_console else None))

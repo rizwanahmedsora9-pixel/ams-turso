@@ -125,16 +125,24 @@ Retention: `BACKUP_RETENTION` (maintenance), `keep_days` (daily),
 
 ## 10. Turso connectivity check (offline-sync add-on)
 
-Run after setting the two Turso variables, and any time sync seems stuck. It touches only the table `sync_inbox` (created if missing) and one marked `_selfcheck` test row that it deletes again.
+Run after the add-on's Turso database exists, and any time sync seems stuck. It touches only the table `sync_inbox` (created if missing) and one marked `_selfcheck` test row that it deletes again.
 
 ```bash
-cd ~/ams && source venv/bin/activate
-export TURSO_DATABASE_URL='libsql://<your-database>.turso.io'
-read -rs -p "Paste the token (nothing shows), then Enter: " TURSO_AUTH_TOKEN; export TURSO_AUTH_TOKEN; echo
+cd <the folder with the project>          # the folder you cloned or unzipped
+source <your virtualenv>/bin/activate     # a virtualenv with flask and requests installed
 python tools/turso_check.py
 ```
 
-It ends with `PASS` (exit code 0) or `FAIL - stopped at step N of 5` with the reason in plain words. The token is never printed (only its length). For the web app the same two variables are set in the PythonAnywhere WSGI file.
+It asks for two things, one after the other, in **hidden prompts** (what you paste shows nowhere, is not kept in the console history and is not saved): the database **address** (starts with `libsql://`) and the **token**. If `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are already set in the console it asks for nothing and says so (clear old ones with `unset TURSO_DATABASE_URL TURSO_AUTH_TOKEN`). It ends with `PASS` (exit code 0) or `FAIL - stopped at step N of 5` with the reason in plain words. The token is never printed (only its length). For the web app the same two variables are set in the PythonAnywhere WSGI file.
+
+### If the token was shown or pasted somewhere
+
+Never type a token into a command line (the screen and the console history keep it). Turso cannot cancel one token; there are two ways out:
+
+* **Only while the database is still empty:** create a new database on the Turso website, make a token for it, delete the old database (a database token only opens its own database), and use the new address and token.
+* **Any time:** invalidate all tokens of that database (`turso db tokens invalidate <database-name>` with Turso's command-line tool, or the platform API "Invalidate All Database Auth Tokens"). Every token of that database then has to be replaced, including the one in the live app's WSGI file.
+
+Then run the check again.
 
 ---
 
@@ -142,3 +150,4 @@ It ends with `PASS` (exit code 0) or `FAIL - stopped at step N of 5` with the re
 
 - 2026-12-10 · Document created; tracking-database procedures included · arena/cad15de0-amsv6 · (initial)
 - 2026-12-22 · Offline-entry add-on step 3 of 6: Turso connection layer, sync_inbox definition (external Turso table, not an ERP table), tools/turso_check.py, requests dependency; no ERP table, route or page added · CHG-0019 / ADR-0007 / arena/f2b27980-ams-turso · 03_ARCHITECTURE_DESIGN.md, 04_DATABASE_DESIGN.md, 07_TESTING_QA.md, 09_OPERATIONS_RUNBOOK.md
+- 2026-12-22 · Offline-entry add-on step 3 follow-up: tools/turso_check.py asks for the Turso address and token in hidden prompts instead of export/read command lines (a token pasted into the wrong place was shown outside the console); plainer settings messages; test inventory 191 -> 227; runbook section 10 rewritten with a token-leak procedure; no ERP table, route or page added · CHG-0020 / ADR-0007 / arena/5136e26e-ams-turso · 07_TESTING_QA.md, 09_OPERATIONS_RUNBOOK.md
