@@ -53,6 +53,8 @@ def test_a_fresh_database_passes_creates_the_table_and_leaves_no_test_row(fake):
     code, text = run_tool(turso_env(fake))
     assert code == 0, text
     assert "PASS" in text and "FAIL" not in text
+    assert "PASS - Turso is ready for the offline-sync add-on." in text  # the exact line the owner is told to look for
+    assert "local test file" not in text.lower()
     for number in range(1, 6):
         assert f"[{number}/5]" in text
     assert "created just now" in text
@@ -122,8 +124,10 @@ def test_the_test_row_has_the_documented_shape(fake, monkeypatch):
 
 def test_local_test_file_mode_passes_with_a_clear_warning(tmp_path):
     code, text = run_tool({"OFFLINE_SYNC_LOCAL_DB": str(tmp_path / "local.db")})
-    assert code == 0 and "PASS" in text
+    assert code == 0
     assert "LOCAL TEST FILE" in text
+    assert "PASS (local test file only) - this did NOT check Turso." in text
+    assert "Turso is ready" not in text  # a local-only run must never claim the real Turso is ready
 
 
 # ------------------------------------------------------------- FAIL ----

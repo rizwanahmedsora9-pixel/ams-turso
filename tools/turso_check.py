@@ -220,7 +220,11 @@ def main(argv=None, environ=None, stdout=None) -> int:
             client.close()
 
     say()
-    say("PASS - Turso is ready for the offline-sync add-on.")
+    if settings.mode == "local":
+        say("PASS (local test file only) - this did NOT check Turso.")
+        say("To check the real thing: unset OFFLINE_SYNC_LOCAL_DB, set the two Turso settings and run this again.")
+    else:
+        say("PASS - Turso is ready for the offline-sync add-on.")
     say("The only lasting change is the table sync_inbox" + (" (created just now)." if created_table else " (it was already there)."))
     return 0
 
