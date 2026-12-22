@@ -36,11 +36,13 @@ class LocalClient:
                 outcomes.append(Outcome(error=error))
         return outcomes
 
-    def batch(self, statements) -> List[ResultSet]:
+    def batch(self, statements, setup=()) -> List[ResultSet]:
         self._check_open()
         statements = list(statements)
         if not statements:
             return []
+        for statement in setup:  # outside the transaction, like TursoClient.batch
+            self._run(statement, None)
         self._con.execute("BEGIN IMMEDIATE")
         try:
             results = [self._run(statement, index) for index, statement in enumerate(statements)]
