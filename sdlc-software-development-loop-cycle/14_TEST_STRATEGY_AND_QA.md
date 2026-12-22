@@ -1,6 +1,6 @@
 ---
 title: Test Strategy and QA
-doc_version: 1.0.12
+doc_version: 1.0.13
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -18,7 +18,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt pytest
 ```
 
 - `pytest.ini`: `testpaths=tests`, `pythonpath=.`, Deprecation/LegacyAPIWarning filtered.
-- Offline-sync add-on only (about 15 s, needs no network and no Turso account): `.venv/bin/python -m pytest tests/test_offline_sync_*.py -q`.
+- Offline-sync add-on only (about 45 s, needs no network and no Turso account): `.venv/bin/python -m pytest tests/test_offline_sync_*.py -q`.
 - Fixtures use **throwaway temp DBs** (`TESTING=True` app factory); `instance/` untouched
   (`LOCAL_RUN.md`). Optional `tests/run_all.py` referenced in docs — **not present in this
   checkout** (`UNVERIFIED`: removed vs never imported).
@@ -41,6 +41,8 @@ Full suite (2026-12-22, offline-sync step 3, Python 3.11): **512 passed, 9 skipp
 
 After CHG-0020 (hidden prompts for the check tool, plainer settings messages) the 227 offline-sync tests were run on their own and pass, together with `test_payment_promises.py` and `test_tracking_db.py`; the full suite was not re-run because no core ERP file changed (only the add-on package, `tools/turso_check.py` and their tests).
 
+Full suite (2026-12-22, offline-sync step 4, Python 3.11): **744 passed, 9 skipped, 2 failed (998 s)**. The failures are only the two missing-fixture tests of KI-001; all 422 offline-sync tests are among the passed. Besides the suite, 36 deliberate breakages of the step-4 code and 11 of step 5 of the check tool (a rule removed or reversed, one at a time) were each caught by at least one test; the scripts are not part of the repository.
+
 ## 3. Test inventory (pyramid: mostly integration-style unit tests)
 
 | Layer | Files | Covers |
@@ -48,7 +50,7 @@ After CHG-0020 (hidden prompts for the check tool, plainer settings messages) th
 | Business logic | `test_booking_fifo`, `test_booking_rate_maintenance`, `test_cement_conversion`, `test_decision_ledger_*` (3), `test_sales_date_filter`, `test_transaction_chronology`, `test_account_payment_edit_time`, `test_delivery_person_totals`, `test_entries_register` | FIFO, costs, chronology, payment edit timestamp preservation (no drift / no `00:00` reset across client, supplier, driver, GRN, manual account tx, and client-ledger payment edits), ledgers |
 | Ledgers | `test_client_ledger_booking_due`, `…_pending_amounts`, `…_row_order`, `test_client_record_visibility`, `test_client_material_analysis_print`, `test_booking_cancellation` | ordering, dues, visibility, Material Analysis print; return-aware cancellation (split lots, selected totals, revert, active-sale guard, voids, legacy dispatch and precision), including the provided 2026-12-16 snapshot copied to a temp DB |
 | Tracking modules | `test_tasker`, `test_payment_promises`, `test_client_followup`, `test_tracking_db` | CRUD, alarms, **registry pin**; Payment Promises anonymous API responses stay JSON 401 while the board HTML redirects |
-| Offline-sync add-on | `test_offline_sync_config` (35), `test_offline_sync_db` (88), `test_offline_sync_schema` (43), `test_offline_sync_module` (8), `test_offline_sync_check_tool` (17) + helper `offline_sync_fake_turso.py` | Turso settings and token rules; client value types, all-or-nothing batch, wire format, error messages, per-request close (local stand-in and an in-process fake Turso server must give identical results); the locked `sync_inbox` table; the real ERP loads the add-on through the module loader (a failed import is otherwise only logged), dormant, no network at import; `tools/turso_check.py` PASS/FAIL paths. Live Turso is **not** covered (owner runs the check on PythonAnywhere) |
+| Offline-sync add-on | `test_offline_sync_config` (43), `test_offline_sync_db` (88), `test_offline_sync_schema` (43), `test_offline_sync_module` (10), `test_offline_sync_check_tool` (58), `test_offline_sync_inbox` (65), `test_offline_sync_posting` (36), `test_offline_sync_payment_promise` (39), `test_offline_sync_api` (40) + helper `offline_sync_fake_turso.py` | Turso settings and token rules; client value types, all-or-nothing batch, wire format, error messages, per-request close (local stand-in and an in-process fake Turso server must give identical results); the locked `sync_inbox` table; the real ERP loads the add-on through the module loader (a failed import is otherwise only logged), dormant, no network at import, no ERP import at load; `tools/turso_check.py` PASS/FAIL paths and its step 5 (the sync commands, each broken rule noticed); **step 4:** every check of an entry, the upsert rules on both clients (repeat, newer, older, same time, locked, other user, kind change, self-healing table, one failing entry), the post step with stand-in handlers (crash, busy, nonsense answer, unknown kind, deleted on the phone), the payment-promise handler on the real ERP (limits, admin only, late arrival, never twice, audit), and `/api/sync` end to end over real HTTP to the fake Turso (login, CSRF, read-only, 503 paths, replay, busy re-run, no secret in any answer). Live Turso is covered only by the owner's check run on PythonAnywhere: the 5-step run covered connection, table, write and read-back; the sync commands are covered by step 5 of the check, which the owner has not run yet (KI-021) |
 | Import/export | `test_full_db_import_dialog`, `…_progress`, `…_snapshot_import`, JS `tests/js/*` | full-DB round trip (2 red) |
 | Notifications | `test_notifications_client_search`, JS `tests/js/notifications_client_combobox.js` | search box is the shared list-style client combobox (markup contract, active clients only, server-side `q` filter for name/code/bill/reason, anonymous redirect, jsdom typing → narrow / click → fill / clear → restore / ArrowDown+Enter pick) |
 | Sale flow (e2e) | `test_direct_sale_booked_due_flow` | Sale page → client with an open booking → **Booked + Due (Mixed Transaction)** create (booking item auto-split + due items + partial payment) → edit-modal → edit: flash contract (success vs `danger`), BookingAllocation survives the edit at the new qty, ledger entries rewritten with no stale rows, amount/paid recomputed, `Material.total` rebuilt from entries |
@@ -89,7 +91,8 @@ JS tests: plain Node-style files under `tests/js/` + `test_payment_promises_sire
 | TC-006 | Urdu receipt print | pass |
 | TC-007 | sales date filter | pass |
 | TC-008 | transaction chronology | pass |
-| TC-009 | offline-sync add-on (227 tests, incl. the check tool run in a real pseudo-terminal: the token never shows) | pass 2026-12-22 (fake Turso; live Turso not run) |
+| TC-009 | offline-sync add-on, steps 3-4 (422 tests, incl. the check tool run in a real pseudo-terminal: the token never shows) | pass 2026-12-22 (fake Turso); owner's live run of the check (the 5-step version): PASS 5/5 on 2026-12-22 |
+| TC-010 | `/api/sync` end to end on the real ERP (promise created with its history row, replay adds nothing, busy-lock re-run adds nothing, late promise accepted and overdue, no secret in answers) | pass 2026-12-22 (fake Turso); the same Turso commands are tried live by step 5 of `tools/turso_check.py` (owner to run), the whole flow in build step 6 |
 
 ## Change History (append-only)
 
@@ -109,3 +112,4 @@ JS tests: plain Node-style files under `tests/js/` + `test_payment_promises_sire
 | 2026-12-16 | Expanded `test_transaction_chronology.py` (14 passed): batched `entry_seq` uniqueness (`KI-016`), all 6 `#`-list screens DESC + NULLs last, `/grn` vs `/edit_grn`, `colspan` checks, `client_movement_rows()` matching screen/tracking/daily; neighbor suites green (`client_ledger_row_order` 8, `account_payment_edit_time` 5, `entries_register`+`sales_date_filter`+`edit_manual_bill_field` 14 passed / 1 skipped, `full_db_snapshot_import` 7 passed / 1 pre-existing KI-001) | AI agent (Arena) | CHG-0013 |
 | 2026-12-22 | Added 191 offline-sync tests (5 files + fake Turso helper) and TC-009; full suite 512 passed / 9 skipped / 2 known KI-001 failures | AI agent (Arena) | CHG-0019 |
 | 2026-12-22 | Offline-sync tests 191 -> 227 (check tool 17 -> 45, config 35 -> 43); real pseudo-terminal test; ten deliberate breakages caught | AI agent (Arena) | CHG-0020 |
+| 2026-12-22 | Offline-sync tests 227 -> 422 (inbox, posting, payment promise, API, check tool step 5); TC-009 live check recorded; TC-010 added | AI agent (Arena) | CHG-0021 |

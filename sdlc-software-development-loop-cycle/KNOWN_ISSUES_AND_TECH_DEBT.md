@@ -1,6 +1,6 @@
 ---
 title: Known Issues and Tech Debt
-doc_version: 1.0.7
+doc_version: 1.0.8
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -27,9 +27,11 @@ Append-only. When resolved, move the row to §Resolved (keep the ID; never delet
 | KI-010 | LOW | `module_template` example pack ships enabled=False but still in tree (confusing) | `module_template.py` | move to `docs/examples/` |
 | KI-011 | MED | Root has 40+ working docs (FIXES/PLAN/AUDIT) with no index; discovery burden | repo listing | index in 21_ROADMAP or root README |
 | KI-012 | LOW | Google OAuth columns unused | `models/core.py:119–124` | confirm intent (Open Q2) |
-| KI-017 | MED | Offline-sync add-on is only partly built (step 3 of 6: connection layer, no routes or pages) and its Turso client has **never run against a live Turso database** (tested against a fake server written from the published protocol; named `:param` statements are likewise unproven live, the add-on itself uses positional `?`) | `blueprints/offline_sync/`, ADR-0007 | owner runs `python tools/turso_check.py` on PythonAnywhere; build steps 4-6 |
 | KI-018 | LOW | The five packages added to `requirements-lock.txt` for `requests` were verified on Python 3.11 only (offline-sync tests and the full suite pass with them; the file header says Python 3.13; the owner's PythonAnywhere console `python3` is 3.10.12, where `flask` 3.1.3 and `requests` 2.34.2 installed fine and a static scan finds nothing newer than Python 3.7 in the add-on files the check loads, but the lock file itself was not tested on 3.10) | `requirements-lock.txt` | re-verify on the 3.13 runtime next time the lock is regenerated |
 | KI-019 | LOW | `DEPLOY_PA.md` assumes the app lives in `~/ams` with its virtualenv in `~/ams/venv`; on the owner's PythonAnywhere account `~/ams/venv/bin/activate` does not exist (the real folder, virtualenv and WSGI file are not known yet) | `DEPLOY_PA.md`, build step 6 | ask the owner for the Web-tab paths before writing the PythonAnywhere checklist |
+| KI-020 | LOW | An offline entry whose ERP step keeps failing (for example bad data the checks did not foresee) stays `pending` and is retried on **every** sync, writing an error line each time; there is no retry cap and no admin view | `posting.py`, logger `offline_sync` | BL-021 |
+| KI-021 | MED | The step-4 Turso commands (the `ON CONFLICT ... DO UPDATE ... WHERE` upsert, per-statement errors in one request, a request of about 55 statements) have run only against SQLite and the in-process fake server, not against live Turso. Step 5 of `tools/turso_check.py` now tries exactly these commands on the database it is given; this issue closes when the owner reports `PASS` with 6 of 6 steps | `inbox.py`, `tools/turso_check.py`, `tests/test_offline_sync_*` | the owner runs the check on PythonAnywhere once build step 4 is merged and pulled; if Turso refuses one of the commands, fix it before the phone side (build step 5) ships |
+| KI-022 | LOW | The add-on's repeat protection (look up the phone's id, then add the promise) is not atomic: two syncs of the same user arriving at the same instant on a host with more than one worker could both add the same promise. The free plan runs one worker (one request at a time), so it cannot happen there; the phone is meant to send one sync at a time (build step 5) | `handlers/payment_promise.py`, `posting.py` | keep one worker (as `DEPLOY_PA.md` already requires); add a unique guard before the app ever runs with several workers |
 
 ## Resolved (keep IDs; append resolution note)
 
@@ -39,6 +41,7 @@ Append-only. When resolved, move the row to §Resolved (keep the ID; never delet
 | KI-014 | Client Ledger cancellation falsely blocked returned booked quantity because it checked gross active sale allocations | 2026-12-16 — plan now nets booked returns while preserving active sale links; cancellation/revert use exact lot IDs and selection totals; real Mirza snapshot regression added; CHG-0010 |
 | KI-015 | Editing account payment transactions reset past transaction timestamps to `00:00:00` (and rewrote today's to `pk_now()`), falsely flipping `accounting_changed` and drifting timestamps from creation time | 2026-12-16 — added `resolve_edited_posted_datetime` across `payments_crud`, `driver_payments`, `grn_payments`, `transactions.edit_account_transaction`, and Client Ledger `Payment` edits; upgraded Accounts payment `/data` endpoints and shared forms to `%Y-%m-%dT%H:%M` / `datetime-local`; regression tests in `tests/test_account_payment_edit_time.py`; CHG-0011 |
 | KI-016 | `app/services/entry_seq.py` `before_insert` listener queried `MAX(COALESCE(entry_seq, 0))` before batched SQLAlchemy inserts flushed, stamping duplicate `entry_seq` values on multi-row commits | 2026-12-16 — added per-flush `session.info['_entry_seq_high']` high-water cache (also handling explicit `entry_seq` values and clearing on `before_flush`, `after_flush_postexec`, `after_commit`, `after_rollback`, `after_soft_rollback`); verified by `test_entry_seq_batched_commit_assigns_unique_series` across 7 models; CHG-0013 |
+| KI-017 | Offline-sync add-on's Turso client had never run against a live Turso database (tested against a fake server only) | 2026-12-22 - the owner ran `tools/turso_check.py` on PythonAnywhere: PASS 5/5 (the check had five steps then: connection, token, table created, test row written and read back identical, token never shown); CHG-0021. What is still not proven live is KI-021 (a sixth step that tries the sync commands was added in CHG-0021) |
 
 ## Change History (append-only)
 
@@ -52,3 +55,4 @@ Append-only. When resolved, move the row to §Resolved (keep the ID; never delet
 | 2026-12-16 | KI-016 resolved: per-flush `session.info` high-water cache prevents duplicate `entry_seq` in batched inserts | AI agent (Arena) | CHG-0013 |
 | 2026-12-22 | KI-017 and KI-018 logged (offline add-on partial and not yet run live; lock pins verified on 3.11 only) | AI agent (Arena) | CHG-0019 |
 | 2026-12-22 | KI-018 extended (PythonAnywhere console is Python 3.10.12); KI-019 logged (deploy notes paths do not match the owner's account) | AI agent (Arena) | CHG-0020 |
+| 2026-12-22 | KI-017 resolved (live check PASS); KI-020, KI-021 and KI-022 logged | AI agent (Arena) | CHG-0021 |

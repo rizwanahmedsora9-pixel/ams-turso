@@ -1,6 +1,6 @@
 ---
 title: Glossary
-doc_version: 1.0.1
+doc_version: 1.0.2
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -54,6 +54,10 @@ update_triggers: new domain term
 | **sync_inbox** | The one Turso table where phone entries wait (`pending` -> `posted` / `rejected`) before landing in the ERP; not an ERP table |
 | **client_uuid** | The phone's unique tag for one entry; `UNIQUE` in `sync_inbox`, so a repeat send never duplicates |
 | **Dormant (add-on)** | Installed but doing nothing because no Turso settings exist |
+| **pending / posted / rejected** | The three states of an entry in `sync_inbox`: waiting for the ERP, added to the ERP (with its reference, e.g. `PP-000123`; locked), or refused by the ERP's rules (with the reason) |
+| **Post step** | The part of `POST /api/sync` that turns this user's waiting entries into ERP records (`posting.py`, one handler per kind in `handlers/`) |
+| **Typed time** | When an entry was last edited on the phone (`updated_at`); a late payment promise is judged by it, not by the arrival time |
+| **hello** | `GET /api/sync/hello`: tells the phone who is signed in and gives a fresh form token |
 
 ## Change History (append-only)
 
@@ -61,3 +65,4 @@ update_triggers: new domain term
 |------|--------|----|-------------------------|
 | 2026-12-10 | 34 terms defined | AI agent (Arena) | CHG-0001 |
 | 2026-12-22 | Added 6 terms for the offline-sync add-on | AI agent (Arena) | CHG-0019 |
+| 2026-12-22 | Added pending/posted/rejected, post step, typed time and hello | AI agent (Arena) | CHG-0021 |

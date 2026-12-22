@@ -1,6 +1,6 @@
 ---
 title: System Architecture
-doc_version: 1.0.1
+doc_version: 1.0.2
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -80,7 +80,7 @@ are not stolen), then feature packs via `utils/module_loader.py:load_modules` at
 | tasker | `/tasker` | 15 rules (`blueprints/tasker/`) |
 | client_follow_up | `/client-follow-up` | 14 rules (`blueprints/client_followup/`) |
 | payment_promises | `/payment-promises` | 8 rules (`blueprints/payment_promises.py`) |
-| offline_sync | (empty prefix; routes planned: `/api/sync`, `/sw.js`, `/offline*`) | add-on (ADR-0007): Turso client + `sync_inbox` definition built (step 3); **no routes yet** (`blueprints/offline_sync/`) |
+| offline_sync | (empty prefix; routes: `/api/sync`, `/api/sync/hello`; planned: `/sw.js`, `/offline*`) | add-on (ADR-0007, ADR-0008): Turso client, `sync_inbox`, the receiving routes and the post step into the ERP (steps 3-4 built); phone pages and the service worker follow in step 5 (`blueprints/offline_sync/`) |
 | admin | `/admin` | wipe/rebuild (`blueprints/admin.py`) |
 | data_lab | `/data_lab` | CSV corrections (`blueprints/data_lab.py`) |
 | module_template | `/module_name` | **disabled** scaffolding (`MODULE_CONFIG['enabled']=False`) |
@@ -140,7 +140,7 @@ sequenceDiagram
 
 - **Services, not fat routes**: business logic in `app/services/*` (largest: `profit_loss.py` 3850 lines).
 - **Feature-pack auto-discovery**: `blueprints/*` with `MODULE_CONFIG` (`enabled: False` respected — `utils/module_loader.py:52`).
-- **Add-on with an external inbox**: `blueprints/offline_sync/` is dormant unless configured, does no network or database work at import time, starts no threads, and keeps its only table at Turso (ADR-0007).
+- **Add-on with an external inbox**: `blueprints/offline_sync/` is dormant unless configured, does no network or database work at import time, starts no threads, and keeps its only table at Turso (ADR-0007). Waiting entries are added to the ERP inside the sync request itself (ADR-0008): one handler per kind of entry calls the ERP's own models and rules; the sync request makes three Turso round trips and one ERP commit per entry.
 - **Two physical DBs, no cross-bind FKs**: tracking tables name-snapshot masters (`models/tasker.py`, `SDLC/04`).
 - **Data isolation**: wipe registry classifies BUSINESS/PRESERVED/TRACKING (`app/services/full_wipe.py`).
 - **Defense-in-depth hooks**: CSRF → permission floor → read-only → busy-retry.
@@ -159,3 +159,4 @@ sequenceDiagram
 |------|--------|----|-------------------------|
 | 2026-12-10 | Initial architecture doc from boot/route/model extraction | AI agent (Arena) | CHG-0001 |
 | 2026-12-22 | Added offline_sync add-on row, external Turso store note, outbound row and pattern | AI agent (Arena) | CHG-0019 |
+| 2026-12-22 | offline_sync row: routes and post step built (step 4); sync request flow noted | AI agent (Arena) | CHG-0021 |

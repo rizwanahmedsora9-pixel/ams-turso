@@ -19,10 +19,14 @@ What it does, in order:
     2  connects to Turso and says hello
     3  creates the table "sync_inbox" if it is not there yet  <- the ONLY lasting change
     4  writes one marked test row and reads it back
-    5  deletes the test row again
+    5  tries the commands the phone sync uses (save, send twice, newer edit, older edit,
+       "already in the ERP" lock, 25 entries at once) on marked test rows
+    6  deletes the test rows again
 
 It touches nothing else: the contents of your other tables are never read or changed
 (it only looks at the list of table names, to see whether sync_inbox is already there).
+The test rows carry the marker "_selfcheck" and the owner number 0, so no real sync can
+ever pick them up; step 6 removes them.
 It ends with PASS (exit code 0) or FAIL (exit code 1) and says what to do next.
 """
 from __future__ import annotations
@@ -35,7 +39,7 @@ import sys
 import time
 import uuid
 import warnings
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -59,6 +63,7 @@ try:
         TursoQueryError,
         open_client,
     )
+    from blueprints.offline_sync import inbox
     from blueprints.offline_sync.schema import ensure_schema, schema_status
 except ImportError as exc:  # nearly always: the virtualenv is not switched on
     sys.exit(
@@ -67,8 +72,9 @@ except ImportError as exc:  # nearly always: the virtualenv is not switched on
         "Switch it on (for example:  source .venv/bin/activate ) and run:  pip install flask requests"
     )
 
-STEPS = 5
-MARK = "_selfcheck"  # entity_type of the test row: the only kind of row this tool ever deletes
+STEPS = 6
+MARK = "_selfcheck"  # entity_type of the test rows: the only kind of row this tool ever deletes
+SYNC_USER = 0  # no real person has number 0, so a real sync can never see or pick up the test rows
 
 # Shown only when this check cannot ask (no console window to type into, e.g. it runs inside a script).
 HOW_TO_SET = """\
@@ -206,8 +212,14 @@ def main(argv=None, environ=None, stdout=None, ask_hidden=None) -> int:
 
         # 5 ---------------------------------------------------------------
         step = 5
-        begin(5, "Removing the test row")
-        # Also sweeps a leftover test row from an earlier run that was interrupted.
+        begin(5, "Trying the sync commands")
+        proved = _try_sync_commands(client)
+        good(proved)
+
+        # 6 ---------------------------------------------------------------
+        step = 6
+        begin(6, "Removing the test rows")
+        # Also sweeps leftover test rows from an earlier run that was interrupted.
         client.execute("DELETE FROM sync_inbox WHERE entity_type = ?", [MARK])
         left = client.execute("SELECT COUNT(*) FROM sync_inbox WHERE entity_type = ?", [MARK]).scalar()
         if left:
@@ -262,6 +274,86 @@ def main(argv=None, environ=None, stdout=None, ask_hidden=None) -> int:
         say("PASS - Turso is ready for the offline-sync add-on.")
     say("The only lasting change is the table sync_inbox" + (" (created just now)." if created_table else " (it was already there)."))
     return 0
+
+
+def _try_sync_commands(client) -> str:
+    """Run the exact commands ``POST /api/sync`` uses, on marked test rows, and check what comes back.
+
+    These are the commands the fake server and the local file have already passed; this is the
+    first time they meet the real Turso.  Everything here is written for owner number 0 with the
+    marker ``_selfcheck``; step 6 deletes it all.  Raises ``Failed`` with a plain-words reason.
+    """
+    client.execute("DELETE FROM sync_inbox WHERE entity_type = ?", [MARK])  # leftovers of an interrupted run
+    base = datetime.now(timezone.utc).replace(microsecond=0)
+
+    def make(client_uuid, payload, minutes):
+        moment = inbox.format_time(base + timedelta(minutes=minutes))
+        return inbox.Record(client_uuid, MARK, payload, inbox.canonical_json(payload), moment, moment, None)
+
+    def save(*records):
+        answers = inbox.store_records(client, SYNC_USER, "turso_check", list(records))
+        for answer in answers:
+            if answer.kind == "error":
+                raise Failed(
+                    "Turso refused one of the commands the phone sync uses (saving an entry).",
+                    f"Turso said: {answer.detail or 'no reason given'}\n"
+                    "Nothing is wrong with your account: the fix is in my code. Please send me this whole output.",
+                )
+        return answers
+
+    def expect(condition, what):
+        if not condition:
+            raise Failed(
+                f"The sync commands did not behave as they should: {what}.",
+                "Nothing is wrong with your account: the fix is in my code. Please send me this whole output.",
+            )
+
+    def one(sql, *args):
+        return client.execute(sql, list(args)).scalar()
+
+    first = str(uuid.uuid4())
+    old_edit = make(first, {"version": 1, "urdu": "ٹیسٹ"}, -3)
+    new_edit = make(first, {"version": 2}, -2)
+
+    answer = save(old_edit)[0]
+    expect(answer.kind == "synced" and answer.status == "pending", "a new entry should be saved as waiting")
+    answer = save(old_edit)[0]
+    expect(answer.kind == "synced", "sending the same entry again should be accepted")
+    answer = save(new_edit)[0]
+    expect(answer.kind == "synced", "a newer edit should be accepted")
+    answer = save(old_edit)[0]
+    expect(answer.kind == "conflict" and answer.code == "newer_on_server", "an older edit should be refused")
+    mine = [e for e in inbox.pending_for(client, SYNC_USER) if e.client_uuid == first]
+    expect(
+        len(mine) == 1 and mine[0].payload == new_edit.payload,
+        "the list of waiting entries should show the entry as it was last edited",
+    )
+    expect(
+        inbox.mark_results(client, SYNC_USER, [(first, "posted", "SELFCHECK-1")]) == 1,
+        "marking an entry as added to the ERP should change one row",
+    )
+    answer = save(make(first, {"version": 3}, -1))[0]
+    expect(answer.kind == "conflict" and answer.code == "already_posted", "an entry already in the ERP should be locked")
+    expect(
+        inbox.mark_results(client, SYNC_USER, [(first, "rejected", "too late")]) == 0,
+        "an answer that was given once should not be overwritten",
+    )
+    expect(
+        first not in [e.client_uuid for e in inbox.pending_for(client, SYNC_USER)],
+        "an entry already added should leave the waiting list",
+    )
+
+    many = [make(str(uuid.uuid4()), {"n": number}, 0) for number in range(inbox.PENDING_BATCH)]
+    answers = save(*many)
+    expect(
+        len(answers) == len(many) and all(a.kind == "synced" for a in answers),
+        f"{len(many)} entries sent in one request should all be saved",
+    )
+    expect(
+        one("SELECT COUNT(*) FROM sync_inbox WHERE entity_type = ?", MARK) == len(many) + 1,
+        f"{len(many)} entries in one request should become {len(many)} rows",
+    )
+    return f"saved, repeated, edited, locked, {len(many)} at once"
 
 
 def _read(ask_hidden, prompt: str) -> str:

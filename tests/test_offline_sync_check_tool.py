@@ -1,9 +1,11 @@
-"""Offline sync, step 3: tools/turso_check.py - the 2-minute check you run on PythonAnywhere.
+"""Offline sync, steps 3-4: tools/turso_check.py - the 2-minute check you run on PythonAnywhere.
 
 It is run against the fake Turso server (a real https-style client over a real socket
 on this machine) and against the local test file.  The most important promises:
 it says PASS or FAIL clearly, it never prints the token, it leaves no test row
-behind, and it never touches rows or tables that are not its own.
+behind, and it never touches rows or tables that are not its own.  Step 5 of the check (added
+with build step 4) runs the very commands POST /api/sync uses against the real Turso; its tests
+break each rule on purpose and expect the check to notice.
 """
 import getpass
 import io
@@ -16,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from blueprints.offline_sync import schema
+from blueprints.offline_sync import inbox, schema
 from blueprints.offline_sync.local_db import LocalClient
 from offline_sync_fake_turso import FakeTurso
 from tools import turso_check
@@ -58,8 +60,8 @@ def test_a_fresh_database_passes_creates_the_table_and_leaves_no_test_row(fake):
     assert "PASS" in text and "FAIL" not in text
     assert "PASS - Turso is ready for the offline-sync add-on." in text  # the exact line the owner is told to look for
     assert "local test file" not in text.lower()
-    for number in range(1, 6):
-        assert f"[{number}/5]" in text
+    for number in range(1, 7):
+        assert f"[{number}/6]" in text
     assert "created just now" in text
     assert rows(fake) == []  # the test row was removed
     assert schema.EXPECTED_COLUMNS == tuple(r[1] for r in rows(fake, "PRAGMA table_info(sync_inbox)"))
@@ -118,7 +120,7 @@ def test_the_test_row_has_the_documented_shape(fake, monkeypatch):
 
     monkeypatch.setattr(FakeTurso, "_execute", spy)
     assert run_tool(turso_env(fake))[0] == 0
-    inserts = [s for s in seen if s["sql"].startswith("INSERT INTO sync_inbox")]
+    inserts = [s for s in seen if s["sql"].startswith("INSERT INTO sync_inbox")]  # step 5 saves through the upsert (not this text)
     assert len(inserts) == 1
     args = [a["value"] for a in inserts[0]["args"]]
     assert args[0].startswith("selfcheck-") and args[1] == "_selfcheck"
@@ -137,7 +139,7 @@ def test_local_test_file_mode_passes_with_a_clear_warning(tmp_path):
 def test_nothing_set_and_nobody_to_ask_fails_at_step_1_without_command_lines_to_copy():
     code, text = run_tool({})  # no console to ask in, e.g. started from a script
     assert code == 1
-    assert "FAIL - stopped at step 1 of 5" in text
+    assert "FAIL - stopped at step 1 of 6" in text
     assert "it will ask you" in text and "TURSO_DATABASE_URL" in text and "TURSO_AUTH_TOKEN" in text
     # the old "export ... / read -rs -p ..." lines were easy to get wrong (the token ended up on screen): never shown again
     assert "export " not in text and "read -rs" not in text
@@ -153,7 +155,7 @@ def test_half_set_fails_at_step_1_with_the_plain_message():
 def test_a_wrong_token_fails_at_step_2_and_never_shows_either_token(fake):
     code, text = run_tool(turso_env(fake, token="a-wrong-token-9999"))
     assert code == 1
-    assert "stopped at step 2 of 5" in text and "refused the token" in text
+    assert "stopped at step 2 of 6" in text and "refused the token" in text
     assert "a-wrong-token-9999" not in text and TOKEN not in text
     assert "Nothing in your database was changed" in text
     assert rows(fake, "SELECT name FROM sqlite_master WHERE name = 'sync_inbox'") == []
@@ -182,7 +184,7 @@ def test_a_same_named_table_with_other_columns_is_reported_and_left_untouched(fa
     con.close()
     code, text = run_tool(turso_env(fake))
     assert code == 1
-    assert "stopped at step 3 of 5" in text
+    assert "stopped at step 3 of 6" in text
     assert "id, note" in text and "DROP TABLE sync_inbox" in text
     assert rows(fake, "SELECT id, note FROM sync_inbox") == [(1, "old experiment")]
     assert "Nothing in your database was changed" in text
@@ -200,7 +202,7 @@ def test_a_failure_after_the_table_was_created_says_so_and_leaves_no_test_row(fa
     con.close()
     code, text = run_tool(turso_env(fake))
     assert code == 1
-    assert "stopped at step 4 of 5" in text and "no test rows today" in text
+    assert "stopped at step 4 of 6" in text and "no test rows today" in text
     assert rows(fake) == []
 
 
@@ -280,8 +282,8 @@ def test_asking_for_both_passes_and_the_token_never_appears_on_screen(fake):
     assert f"the token has {len(TOKEN)} characters (it is not shown)" in text
     assert f"Got it: {fake.url}" in text  # the address is shown back so the person can see what was understood
     assert "Before I start" in text and "NOTHING shows on the screen" in text
-    for number in range(1, 6):
-        assert f"[{number}/5]" in text
+    for number in range(1, 7):
+        assert f"[{number}/6]" in text
 
 
 def test_only_what_is_missing_is_asked(fake):
@@ -358,14 +360,14 @@ def test_quotes_spaces_and_a_line_break_around_what_was_pasted_are_forgiven(fake
 
 def test_a_token_that_does_not_look_like_one_gets_a_note_but_is_still_tried(fake):
     code, text, ask = run_asking({}, fake.url, "a-wrong-token-" + "9" * 120)
-    assert code == 1 and "stopped at step 2 of 5" in text and "refused the token" in text  # Turso decides
+    assert code == 1 and "stopped at step 2 of 6" in text and "refused the token" in text  # Turso decides
     assert "Note: Turso tokens usually start with eyJ" in text
     assert "a-wrong-token-" not in text
 
 
 def test_a_wrong_token_typed_at_the_prompt_is_refused_at_step_2_in_plain_words(fake):
     code, text, _ask = run_asking({}, fake.url, "eyJ" + "x" * 150)
-    assert code == 1 and "stopped at step 2 of 5" in text
+    assert code == 1 and "stopped at step 2 of 6" in text
     assert "refused the token" in text and "Create token" in text
     assert "turso db tokens create" not in text  # no command-line tool is needed
     assert "Note: Turso tokens usually" not in text  # it has the usual look, so no note
@@ -385,14 +387,14 @@ def test_three_bad_answers_stop_before_step_1_and_change_nothing(fake, answers, 
     assert code == 1
     assert said in text and "FAIL - stopped before step 1." in text
     assert "Nothing in your database was changed" in text
-    assert "[1/5]" not in text and "FAILED" not in text
+    assert "[1/6]" not in text and "FAILED" not in text
     assert rows(fake, "SELECT name FROM sqlite_master WHERE name = 'sync_inbox'") == []
 
 
 def test_three_bad_tokens_also_stop_before_step_1(fake):
     code, text, ask = run_asking({}, fake.url, "", "", "")
     assert code == 1 and "No usable token was given after 3 tries" in text
-    assert "FAIL - stopped before step 1." in text and "[1/5]" not in text
+    assert "FAIL - stopped before step 1." in text and "[1/6]" not in text
     assert questions(ask) == ["Address:", "Token:", "Token:", "Token:"]
 
 
@@ -412,7 +414,7 @@ def test_ctrl_c_in_the_middle_of_the_check_still_removes_the_test_row(fake, monk
 
     monkeypatch.setattr(turso_check, "ensure_schema", create_then_stop)
     code, text = run_tool(turso_env(fake))
-    assert code == 1 and "You stopped the check" in text and "stopped at step 3 of 5" in text
+    assert code == 1 and "You stopped the check" in text and "stopped at step 3 of 6" in text
     assert rows(fake) == []
 
 
@@ -444,7 +446,7 @@ def test_the_script_does_not_wait_for_typing_when_there_is_no_console():
         [sys.executable, "tools/turso_check.py"], cwd=REPO, env=env,
         stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60,
     )  # fmt: skip
-    assert done.returncode == 1 and "stopped at step 1 of 5" in done.stdout
+    assert done.returncode == 1 and "stopped at step 1 of 6" in done.stdout
     assert "Before I start" not in done.stdout  # it did not try to ask anything
 
 
@@ -490,3 +492,167 @@ def test_in_a_real_terminal_the_questions_are_hidden_and_the_check_passes(fake):
     assert "PASS - Turso is ready for the offline-sync add-on." in screen
     assert TOKEN not in screen  # THE point: what was pasted at the Token question never showed
     assert f"the token has {len(TOKEN)} characters (it is not shown)" in screen
+
+
+# ------------------------------------- step 5: the commands the sync route uses ----
+def spy_statements(monkeypatch):
+    """Remember every statement the fake Turso is asked to run."""
+    seen = []
+    real = FakeTurso._execute
+
+    def spy(self, con, stmt):
+        seen.append(stmt["sql"])
+        return real(self, con, stmt)
+
+    monkeypatch.setattr(FakeTurso, "_execute", spy)
+    return seen
+
+
+def test_step_5_uses_exactly_the_statements_the_sync_route_uses_and_leaves_nothing_behind(fake, monkeypatch):
+    seen = spy_statements(monkeypatch)
+    code, text = run_tool(turso_env(fake))
+    assert code == 0, text
+    assert "[5/6] Trying the sync commands" in text and "saved, repeated, edited, locked, 25 at once" in text
+    for sql in (inbox.UPSERT_SQL, inbox.READ_BACK_SQL, inbox.PENDING_SQL, inbox.MARK_POSTED_SQL, inbox.MARK_REJECTED_SQL):
+        assert sql in seen  # the check would be worthless if it tried something else than the route does
+    assert rows(fake) == []
+
+
+def test_step_5_sends_the_biggest_request_the_route_can_make_as_one_request(fake):
+    assert run_tool(turso_env(fake))[0] == 0
+    biggest = max(
+        sum(1 for r in seen["json"]["requests"] if r["type"] == "execute")
+        for seen in fake.requests_seen
+        if seen["json"] and seen["path"] == "/v2/pipeline"
+    )
+    # 25 entries x (save + read back) + the two table statements
+    assert biggest == 2 * inbox.PENDING_BATCH + len(schema.SCHEMA_STATEMENTS)
+
+
+def test_step_5_saves_only_marked_rows_for_owner_number_0(fake, monkeypatch):
+    saved = []
+    real = FakeTurso._execute
+
+    def spy(self, con, stmt):
+        if stmt["sql"] == inbox.UPSERT_SQL:
+            saved.append([a.get("value") for a in stmt["args"]])
+        return real(self, con, stmt)
+
+    monkeypatch.setattr(FakeTurso, "_execute", spy)
+    assert run_tool(turso_env(fake))[0] == 0
+    assert len(saved) == 5 + inbox.PENDING_BATCH  # five saves of the first entry, then 25 at once
+    assert {row[1] for row in saved} == {"_selfcheck"}  # the marker: the only rows the tool ever deletes
+    assert {row[3] for row in saved} == {"0"}  # owner number 0 (integers travel as text): no real sync can ever see them
+    assert {row[4] for row in saved} == {"turso_check"}
+
+
+def test_step_5_only_ever_touches_its_own_test_rows(fake):
+    run_tool(turso_env(fake))
+    con = fake.db()
+    con.executemany(
+        "INSERT INTO sync_inbox (client_uuid, entity_type, payload, created_by, created_at, updated_at, status) "
+        "VALUES (?, ?, '{}', ?, '2026-12-22T09:00:00.000Z', '2026-12-22T09:00:00.000Z', ?)",
+        [("real-a", "payment_promise", 7, "pending"), ("real-b", "payment_promise", 0, "pending"), ("real-c", "payment_promise", 7, "posted")],
+    )
+    con.commit()
+    con.close()
+    code, text = run_tool(turso_env(fake))
+    assert code == 0, text
+    assert sorted(rows(fake)) == [("payment_promise", "real-a"), ("payment_promise", "real-b"), ("payment_promise", "real-c")]
+    assert rows(fake, "SELECT client_uuid, status FROM sync_inbox ORDER BY client_uuid") == [
+        ("real-a", "pending"), ("real-b", "pending"), ("real-c", "posted"),
+    ]  # untouched, even the one owned by number 0 (it is not a test row: wrong marker)
+
+
+def test_leftover_test_rows_of_an_interrupted_run_do_not_confuse_step_5(fake):
+    run_tool(turso_env(fake))
+    con = fake.db()
+    con.executemany(
+        "INSERT INTO sync_inbox (client_uuid, entity_type, payload, created_by, created_at, updated_at) "
+        "VALUES (?, '_selfcheck', '{}', 0, '2026-12-01T09:00:00.000Z', '2026-12-01T09:00:00.000Z')",
+        [(f"left-{i:03d}",) for i in range(40)],  # more than one waiting list holds
+    )
+    con.commit()
+    con.close()
+    code, text = run_tool(turso_env(fake))
+    assert code == 0, text
+    assert rows(fake) == []
+
+
+def test_a_command_turso_refuses_stops_at_step_5_and_says_what_turso_said(fake, monkeypatch):
+    monkeypatch.setattr(inbox, "UPSERT_SQL", "INSERT INTO table_that_does_not_exist VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    code, text = run_tool(turso_env(fake))
+    assert code == 1
+    assert "stopped at step 5 of 6" in text
+    assert "Turso refused one of the commands the phone sync uses" in text
+    assert "no such table" in text and "the fix is in my code" in text
+    assert TOKEN not in text
+    assert rows(fake) == []  # the test rows are removed even so
+
+
+@pytest.mark.parametrize(
+    "broken, replacement, should_say",
+    [
+        pytest.param(  # an older edit overwrites a newer one
+            "WHERE excluded.updated_at > sync_inbox.updated_at", "WHERE 1", "an older edit should be refused", id="older-edit-wins"
+        ),
+        pytest.param(  # an entry that is already in the ERP can still be changed
+            "AND sync_inbox.status IN ('pending', 'rejected')", "AND 1", "an entry already in the ERP should be locked", id="no-lock"
+        ),
+    ],
+)
+def test_the_check_notices_when_a_rule_of_the_save_command_is_broken(fake, monkeypatch, broken, replacement, should_say):
+    assert inbox.UPSERT_SQL.count(broken) == 1, "the test needs updating: the save command changed"
+    monkeypatch.setattr(inbox, "UPSERT_SQL", inbox.UPSERT_SQL.replace(broken, replacement))
+    code, text = run_tool(turso_env(fake))
+    assert code == 1 and "stopped at step 5 of 6" in text, text
+    assert "did not behave as they should" in text and should_say in text
+    assert rows(fake) == []
+
+
+def test_the_check_notices_when_a_newer_edit_is_never_applied(fake, monkeypatch):
+    monkeypatch.setattr(inbox, "UPSERT_SQL", inbox.UPSERT_SQL.split("DO UPDATE")[0] + "DO NOTHING")
+    code, text = run_tool(turso_env(fake))
+    assert code == 1 and "stopped at step 5 of 6" in text
+    assert "did not behave as they should" in text and "a newer edit should be accepted" in text
+    assert rows(fake) == []
+
+
+def test_the_check_notices_when_an_answer_can_be_overwritten(fake, monkeypatch):
+    broken = inbox.MARK_REJECTED_SQL.replace("AND status = 'pending'", "")
+    assert broken != inbox.MARK_REJECTED_SQL
+    monkeypatch.setattr(inbox, "MARK_REJECTED_SQL", broken)
+    code, text = run_tool(turso_env(fake))
+    assert code == 1 and "stopped at step 5 of 6" in text
+    assert "an answer that was given once should not be overwritten" in text
+    assert rows(fake) == []
+
+
+def test_the_check_notices_when_sending_an_entry_twice_makes_two_rows(fake, monkeypatch):
+    # the save command without any "already there?" rule: the second send is refused by the table's UNIQUE rule
+    monkeypatch.setattr(inbox, "UPSERT_SQL", inbox.UPSERT_SQL.split("ON CONFLICT")[0])
+    code, text = run_tool(turso_env(fake))
+    assert code == 1 and "stopped at step 5 of 6" in text
+    assert "Turso refused one of the commands" in text and "UNIQUE" in text
+    assert rows(fake) == []
+
+
+def test_ctrl_c_during_step_5_still_removes_the_test_rows(fake, monkeypatch):
+    def stop(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(inbox, "mark_results", stop)  # by then rows have been saved
+    code, text = run_tool(turso_env(fake))
+    assert code == 1 and "You stopped the check" in text and "stopped at step 5 of 6" in text
+    assert rows(fake) == []
+
+
+def test_the_token_is_scrubbed_from_an_unexpected_problem_in_step_5(fake, monkeypatch):
+    def explode(*args, **kwargs):
+        raise RuntimeError(f"odd thing with {TOKEN} inside")
+
+    monkeypatch.setattr(inbox, "pending_for", explode)
+    code, text = run_tool(turso_env(fake))
+    assert code == 1 and "Unexpected problem (RuntimeError)" in text and "stopped at step 5 of 6" in text
+    assert TOKEN not in text and "****" in text
+    assert rows(fake) == []

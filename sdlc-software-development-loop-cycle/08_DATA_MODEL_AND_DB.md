@@ -1,6 +1,6 @@
 ---
 title: Data Model and Database
-doc_version: 1.0.2
+doc_version: 1.0.3
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -117,7 +117,7 @@ Defined in `blueprints/offline_sync/schema.py` (locked with the owner, ADR-0007)
 | `status_note` | why it was rejected, or remarks |
 | `posted_ref` / `posted_at` | the ERP's own reference and time once posted |
 
-Index `idx_sync_inbox_status (status, entity_type, id)` serves the pending queue. Money inside `payload` is whole paisa (`amount_minor`). The edit rule (newest `updated_at` wins, only while `pending`/`rejected`, only for the author; `posted` is locked) is implemented in build step 4.
+Index `idx_sync_inbox_status (status, entity_type, id)` serves the pending queue. Money inside `payload` is whole paisa (`amount_minor`). The edit rule is implemented in `blueprints/offline_sync/inbox.py` (build step 4) as one upsert: a repeat send changes nothing; an edit replaces the entry only when its `updated_at` is strictly newer, only while the row is `pending` or `rejected`, only for the user who first sent it and only for the same `entity_type`; a replaced `rejected` row goes back to `pending` and its note is cleared; a `posted` row is locked (the phone is told `already_posted` with the ERP's reference); an older or same-time different edit is reported as a conflict and the server's copy is kept. After the ERP step, a verdict is written once, and only for a row that is still `pending` and owned by the same user. Every statement that touches the table carries the create-if-missing statements at its front, so an emptied or re-created database heals itself without a manual step. The payload is stored as canonical JSON (sorted keys, Urdu text readable), at most 8 KB.
 
 ## 4. Key invariants & money handling
 
@@ -169,3 +169,4 @@ Index `idx_sync_inbox_status (status, entity_type, id)` serves the pending queue
 | 2026-12-10 | Initial data-model doc from metadata dump (98 tables), migration list, lifecycle study | AI agent (Arena) | CHG-0001 |
 | 2026-12-16 | Documented cancellation lot metadata and preserved active allocation history | AI agent (Arena) | CHG-0010 |
 | 2026-12-22 | Documented external Turso table sync_inbox (section 1 row, new 3a) | AI agent (Arena) | CHG-0019 |
+| 2026-12-22 | sync_inbox edit rule documented as implemented (step 4) | AI agent (Arena) | CHG-0021 |

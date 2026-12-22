@@ -1,6 +1,6 @@
 ---
 title: DevOps, CI/CD and Deployment
-doc_version: 1.0.2
+doc_version: 1.0.3
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -43,7 +43,7 @@ import commit (`1f1fb90 Merge pull request #43`).
 | Turso connectivity check | `python tools/turso_check.py` (PythonAnywhere console, venv on; it asks for the address and the token in hidden prompts) | on demand |
 
 Web process deliberately runs **no background workers** (`wsgi.py:24–33`).
-The offline-sync add-on keeps that rule: no threads; each Turso call is one short https request (build step 6 gives the full PythonAnywhere checklist).
+The offline-sync add-on keeps that rule: no threads; each Turso call is one short https request (build step 6 gives the full PythonAnywhere checklist). Since build step 4 the add-on has two routes (`/api/sync`, `/api/sync/hello`); until `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are set in the PythonAnywhere WSGI file they answer HTTP 503 `sync_not_configured`, and the first deploy of the add-on needs `pip install -r requirements.txt` (adds `requests`, CHG-0019).
 
 ## 4. Database migrations in deploy
 
@@ -82,3 +82,4 @@ Ops detail lives in [16_OBSERVABILITY](16_OBSERVABILITY_AND_OPERATIONS.md) and r
 | 2026-12-10 | Deployment/release picture documented from build & deploy docs | AI agent (Arena) | CHG-0001 |
 | 2026-12-22 | Added tools/turso_check.py to runtime processes and the no-threads note | AI agent (Arena) | CHG-0019 |
 | 2026-12-22 | Turso check now asks for its settings itself (no export/read command lines) | AI agent (Arena) | CHG-0020 |
+| 2026-12-22 | Deploy note: the add-on's routes answer 503 until the Turso settings exist | AI agent (Arena) | CHG-0021 |

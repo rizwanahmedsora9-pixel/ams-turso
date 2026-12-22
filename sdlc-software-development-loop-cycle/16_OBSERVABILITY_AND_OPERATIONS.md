@@ -1,7 +1,7 @@
 ---
 title: Observability and Operations
-doc_version: 1.0.0
-last_updated: 2026-12-10
+doc_version: 1.0.1
+last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
 update_triggers: logging/metrics/alert/runbook change
@@ -59,8 +59,25 @@ update_triggers: logging/metrics/alert/runbook change
 - Weekly: `tools/data_status.py`, spot `/system_report` (Sync Issues 0), restore drill monthly.
 - After deploy: login smoke, suite run, manifest verify.
 
+## 6. Offline-sync add-on (ADR-0007, ADR-0008)
+
+Logger `offline_sync` (the normal app log). The token is never written. Lines about Turso name the database host (the address without the secret) and what Turso answered; an ERP-step ERROR carries a traceback that can show the data of that one entry, like any other ERP error. Do not paste log lines into public places.
+
+| Level | Message (shortened) | What it means / what to do |
+|-------|---------------------|----------------------------|
+| WARNING | `Turso could not be used for a sync (<error type>: <plain text>)` | the phone got HTTP 503 `turso_unavailable` and keeps its queue; run `python tools/turso_check.py` |
+| WARNING | `could not read the waiting list from Turso` | the entries are saved in Turso and are added on the next sync |
+| WARNING | `Turso refused the write / the read-back for <id>` | that one entry got `retry: true`; the others were saved |
+| WARNING | `could not record a verdict in Turso: ...` | one verdict could not be written (the others were); that entry stays `pending` in Turso and the next sync finds the ERP record again (no second record is made) |
+| WARNING | `could not record the verdicts in Turso (...); they will be redone` | the whole verdict write failed; the ERP records exist; the next sync fixes Turso (no second record is made) |
+| ERROR (with traceback) | `the ERP step failed for <id> (<kind>); it stays pending` | a bug or a data problem for ONE entry; it is retried on every sync (KI-020): fix the cause, nothing needs resending |
+| ERROR | `handler for <kind> gave an unusable answer` | a programming error in a handler |
+
+Finding things: a promise added from a phone has `offline ref <client_uuid>` and `typed on the phone at <time>` in the detail of its `CREATED` history row. A sync request that added nothing to the ERP leaves the generic audit row `http.post.offline_sync.offline_sync_receive`; one that added a promise leaves the promise's own history row instead.
+
 ## Change History (append-only)
 
 | Date | Change | By | Related CHANGELOG entry |
 |------|--------|----|-------------------------|
 | 2026-12-10 | Observability + runbooks documented | AI agent (Arena) | CHG-0001 |
+| 2026-12-22 | Added section 6: offline-sync log lines and how to find an entry | AI agent (Arena) | CHG-0021 |

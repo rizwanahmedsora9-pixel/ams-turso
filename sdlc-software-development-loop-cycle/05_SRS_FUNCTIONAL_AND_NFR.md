@@ -1,6 +1,6 @@
 ---
 title: SRS — Functional and Non-Functional Requirements
-doc_version: 1.0.3
+doc_version: 1.0.4
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -89,9 +89,11 @@ IDs: FR-xxx functional, NFR-xxx non-functional. Traceability matrix:
 | FR-069 | Activity log + presence heartbeat | Implemented | `activity_capture.py` |
 | FR-070 | Legacy migration wizard from old spreadsheets/DB | Implemented | `migration.py`, `legacy_migration.py` |
 | FR-071 | Multi-tenant admin | **Disabled** | `permissions.py:78` (404) |
-| FR-072 | Staff can enter a payment promise on a phone while offline; it is queued on the phone with a client-generated tag and synced when back online (automatic on the `online` event, plus a Sync Now button); a repeat send never duplicates | Planned (build steps 4-5) | ADR-0007 |
-| FR-073 | Turso connection layer: settings from `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN`, thread-free https client (`execute`, `batch`, safe close), dormant when unset | Implemented (live Turso unverified) | `blueprints/offline_sync/{config,db,local_db}.py`, tests |
-| FR-074 | `sync_inbox` table (14 columns) created if missing, idempotently and in one transaction; connectivity self-check tool (asks for the address and the token in hidden prompts) | Implemented (live Turso unverified) | `schema.py`, `tools/turso_check.py`, tests |
+| FR-072 | Staff can enter a payment promise on a phone while offline; it is queued on the phone with a client-generated tag and synced when back online (automatic on the `online` event, plus a Sync Now button); a repeat send never duplicates | Server half implemented (step 4); phone half planned (step 5) | ADR-0007 |
+| FR-073 | Turso connection layer: settings from `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN`, thread-free https client (`execute`, `batch`, safe close), dormant when unset | Implemented; live check passed 2026-12-22 | `blueprints/offline_sync/{config,db,local_db}.py`, tests |
+| FR-074 | `sync_inbox` table (14 columns) created if missing, idempotently and in one transaction; connectivity self-check tool (asks for the address and the token in hidden prompts; since CHG-0021 also tries the sync commands on marked test rows) | Implemented; live check passed 2026-12-22 (the 5-step version) | `schema.py`, `tools/turso_check.py`, tests |
+| FR-075 | `POST /api/sync` takes up to 25 entries from a signed-in user: each is checked (id, kind, contents, times, size) and a damaged one is refused alone; the rest are saved in Turso in one round trip; a repeat send leaves one row; the newest edit wins only while the entry is `pending` or `rejected`; an entry already added to the ERP is locked; nobody can change another user's entry; the answer lists `synced_uuids`, `conflicts`, `errors` and a per-entry verdict; Turso unreachable or not set up gives HTTP 503 and every entry stays on the phone. `GET /api/sync/hello` gives the signed-in user, a fresh form token and the server time | Implemented (proven on SQLite and a fake; step 5 of `tools/turso_check.py` tries the Turso commands on a live database: KI-021 stays open until the owner has run it) | `routes/sync_api.py`, `inbox.py`, tests |
+| FR-076 | Waiting entries are added to the ERP inside the same request (no button, no background job). The pilot handler creates a real payment promise under the ERP's own rules (admin only, same limits) with the phone's id in its history row; a promise that reaches the server after its due time is accepted and shown overdue (judged by the time typed on the phone); an entry the ERP refuses is marked `rejected` with the reason in plain words | Implemented | `posting.py`, `handlers/`, tests |
 
 ## 2. Non-functional requirements
 
@@ -108,6 +110,7 @@ IDs: FR-xxx functional, NFR-xxx non-functional. Traceability matrix:
 | NFR-009 | Portability | core deps wheel-friendly for ARM/Android; no Node build | `requirements.txt` comments |
 | NFR-010 | Observability | rotating logs, request summaries, error reference codes | `_configure_logging`, `errors.py` |
 | NFR-011 | Secrets hygiene (offline-sync add-on) | Turso token only from env or a hidden prompt (never on a command line); never logged or printed; https enforced (plain http only to localhost) | `config.py`, `db.py`, `tools/turso_check.py` |
+| NFR-012 | Repeat safety (offline-sync add-on) | No duplicate ERP record under retries (lost reply, the ERP's busy-retry re-running the request, Turso unreachable after the ERP commit); no Turso address, token or internal error text in any answer | `posting.py`, `handlers/payment_promise.py`, `routes/sync_api.py` |
 
 `UNVERIFIED:` numeric SLOs (uptime %, p95 latency) — none defined in repo.
 
@@ -119,3 +122,4 @@ IDs: FR-xxx functional, NFR-xxx non-functional. Traceability matrix:
 | 2026-12-16 | Clarified booking cancellation and booked-return availability requirements | AI agent (Arena) | CHG-0010 |
 | 2026-12-22 | Added FR-072..FR-074 and NFR-011 (offline-sync add-on) | AI agent (Arena) | CHG-0019 |
 | 2026-12-22 | FR-074 and NFR-011: the check asks for the address and token in hidden prompts | AI agent (Arena) | CHG-0020 |
+| 2026-12-22 | Added FR-075, FR-076, NFR-012; FR-072 server half done; FR-073/074 live check passed | AI agent (Arena) | CHG-0021 |

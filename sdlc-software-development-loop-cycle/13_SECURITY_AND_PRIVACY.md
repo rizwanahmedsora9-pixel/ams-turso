@@ -1,6 +1,6 @@
 ---
 title: Security and Privacy
-doc_version: 1.0.2
+doc_version: 1.0.3
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -30,6 +30,7 @@ Threat model: internet-facing (PA free tier) shop ERP with money data, LAN yard 
 | Error pages | Reference codes, no stack traces to browser in prod (`wsgi.py` boot exception is the exception — plain-text traceback) | `errors.py`, `wsgi.py:64–77` |
 | Debugger | Off unless `AMS_DEBUG=1` (comment: arbitrary code execution risk) | `main.py:21–26` |
 | Turso token (offline-sync add-on) | read only from env `TURSO_AUTH_TOKEN` (the check tool can also ask for it in a hidden prompt, and refuses to run where typing cannot be hidden); never logged or printed (the check tool shows only its length and every error text hides it); sent as the `Authorization: Bearer` header through the session's `auth` hook so a `~/.netrc` entry cannot replace it; https required (plain http only to localhost); a token pasted into the address variable or as `?authToken=` is refused | `blueprints/offline_sync/config.py`, `db.py`, `tools/turso_check.py`, `tests/test_offline_sync_*` |
+| Offline sync API (`/api/sync`) | login required (JSON 401 otherwise); the ERP's own CSRF check applies (the phone gets a fresh token from `GET /api/sync/hello`); read-only accounts are stopped by the ERP's own rule (403); `created_by` comes from the login, never from the phone, and nobody can change another user's entry; at most 25 entries and 256 KB per request and 8 KB per entry; an unreadable entry id is never echoed back; answers never contain the Turso address, the token or internal error text; the promise handler is admin-only | `routes/sync_api.py`, `inbox.py`, `handlers/payment_promise.py`, `tests/test_offline_sync_api.py` |
 
 ## 2. Auth/authz matrix (summary)
 
@@ -58,6 +59,7 @@ Threat model: internet-facing (PA free tier) shop ERP with money data, LAN yard 
 | SEC-010 | INFO | **`generate_dummy_data`, `delete_all_data`, wipe routes** exist in prod surface — admin-gated but dangerous | `misc/extra.py:139–145` | confirm permission floor (audit says /api floor only) |
 | SEC-011 | MED | **Business text will also live at Turso (a third party)** once the add-on is live; the token gives read/write on the inbox; retention of `posted` rows is not yet decided | ADR-0007, R-016 | keep the token only in the PythonAnywhere WSGI file; decide cleanup of posted rows (build steps 4/6); rotate the token if it is ever pasted somewhere shared |
 | SEC-012 | MED | **A secret typed into a command is shown on the screen and kept in the console history. This happened on 2026-12-22:** the Turso token was pasted into the wrong place of a console command and was shown outside the console. Turso cannot cancel a single token (only all tokens of a database at once) | R-020, SEC-011, ADR-0007 | the check tool asks for the token (and the address, so a token pasted into the wrong question never shows) in hidden prompts and refuses to run where typing cannot be hidden; never ask anybody to type a secret into a command; a leaked token is replaced as described in `SDLC/09_OPERATIONS_RUNBOOK.md` section 10 (new database while the old one is empty, or invalidate all tokens of the database) |
+| SEC-013 | LOW | **Any signed-in user can add rows to the Turso inbox** through `/api/sync` (an entry from an account that may not add that kind of record is stored and then rejected); there is no per-route rate limit (the ERP has none) | `routes/sync_api.py`, R-016 | caps per request already apply (25 entries, 256 KB, 8 KB each); decide cleanup of old rows (BL-020); a later wave may add a per-user cap |
 
 `INFERRED:` overall posture is better than typical small-shop ERPs (CSRF+throttle+audit),
 gaps are operational (default creds, HTTP LAN).
@@ -83,3 +85,4 @@ configured SMTP (`LOCAL_RUN.md`). Data residency = the PA instance disk + email 
 | 2026-12-10 | Threat model + 10 findings recorded from code study | AI agent (Arena) | CHG-0001 |
 | 2026-12-22 | Added Turso token control and SEC-011 | AI agent (Arena) | CHG-0019 |
 | 2026-12-22 | Added SEC-012 (a secret typed on a command line was shown outside the console; hidden prompts); token control row updated | AI agent (Arena) | CHG-0020 |
+| 2026-12-22 | Added the offline sync API control row and SEC-013 | AI agent (Arena) | CHG-0021 |
