@@ -167,6 +167,105 @@ Only when the Turso settings are set (otherwise the pages answer 404 and nothing
 * **New version:** after an upload and Reload on the Web tab, each device fetches the changed files on its next visit (the build fingerprint on the first line of `/sw.js` changes); the hub shows the build number.
 * **iPhone/iPad:** entries leave only while the app is open (no background sync on iOS; KI-025). Tell staff to open the app after they regain a signal.
 
+### Going live on PythonAnywhere (build step 6): the checklist
+
+Do the parts in order. Each part ends with something you can SEE, so you know it worked before you go on. Nothing here deletes data: the ERP keeps using its own database file, and the add-on only adds entries to a separate Turso database. (`DEPLOY_PA.md` describes a zip-upload set-up in `~/ams`; the owner's account is different, KI-019, so follow this checklist instead.)
+
+**What you need first (once)**
+
+* A NEW, EMPTY Turso database just for the offline entries (any name, for example `ams-inbox`) and a token for that one database (read and write). Do not reuse a database or a token that was ever shown in a chat or a screenshot (see "If the token was shown or pasted somewhere" above). If the Turso website offers a location, choose AWS US East (N. Virginia, `aws-us-east-1`): PythonAnywhere is reported to run there, so it is the closest. Keep the address and the token in a private note.
+* The check folder on PythonAnywhere (`~/ams-check`, with its own `.venv`), as in the check above.
+* An **admin** login of the ERP (the pilot form is for admins).
+
+**Part A - find your live site and bring the new code into it**
+
+```bash
+cd ~/ams-check
+git pull
+python3 tools/pa_where.py
+```
+
+`tools/pa_where.py` only **looks**: it changes nothing, uses no network and never prints a token, an address or a password. It shows (1) the web app's start-up file (on the Web tab: "WSGI configuration file"), the folder it starts the app from, and whether the two Turso lines are in that file (it says set / not set, never the values); (2) that live folder: the GitHub project it pulls from, its latest change, whether `git pull` can run, whether the offline add-on is already there, the database file and the biggest parts of the disk; (3) the virtualenvs and which of them hold Flask and `requests`. Then it prints **What is still to do** with the exact commands for your real paths. Normally two:
+
+```bash
+cd <your live folder> && git pull
+<your live virtualenv>/bin/pip install 'requests>=2.31,<3'
+```
+
+(The second line is shown only when `requests` is missing from the live virtualenv. It installs that one package and changes nothing else in it.)
+
+Run `python3 tools/pa_where.py` again: it must say `Offline add-on: there (version 0.3.0; the page layout loads it)`, and the live virtualenv must show a `requests` version. A `git pull` changes the files only: the running site uses the new code after the **Reload** in Part C.
+
+* `git pull` prints an error (`local changes would be overwritten`, `not a git repository`, `refusing to merge unrelated histories`, `no such ref was fetched`)? Change nothing and send the message. Never force it (`--force`, `reset --hard` and `checkout .` throw work away).
+* The tool says the live folder is **not a git clone**, or **pulls from another GitHub project** than your check folder: do not pull; send the whole screen.
+* The tool cannot see the live folder (it says so): run it again with the folder the Web tab shows under "Source code": `python3 tools/pa_where.py --folder <that folder>`.
+
+**Part B - the six-step check on the new database**
+
+```bash
+cd ~/ams-check
+source .venv/bin/activate
+unset TURSO_DATABASE_URL TURSO_AUTH_TOKEN
+python tools/turso_check.py
+```
+
+Paste the address, then the token, when asked (the prompts are hidden). It must end with `PASS - Turso is ready for the offline-sync add-on.` Step 2 shows how long one round trip from PythonAnywhere to Turso takes (`answered in N ms`). If it ends with `FAIL - stopped at step N of 6`, send the whole screen (the address is not on it).
+
+**Part C - switch the add-on on**
+
+1. Web tab, line "WSGI configuration file": click the file name (an editor opens). The file needs `import os` near the top (the example in `DEPLOY_PA.md` starts with `import sys, os`; if yours has only `import sys`, add `import os`). Add these two lines **above** the line that loads the app (the one that ends with `import application`):
+
+```python
+os.environ["TURSO_DATABASE_URL"] = "paste the database address here, between the quotes"
+os.environ["TURSO_AUTH_TOKEN"] = "paste the token here, between the quotes"
+```
+
+   Save. This file belongs to your account and is not part of the project, so the secrets never reach git. Type them nowhere else: not in a chat, not in a command line.
+2. In `~/ams-check` run `python3 tools/pa_where.py` again: both Turso lines must say `set` (the token with its number of characters).
+3. Web tab: the big green **Reload** button.
+4. In a browser open `https://<your-user>.pythonanywhere.com/offline`. You must see **AMS works without internet** with three cards (Add a payment promise, Waiting entries, Open the ERP). "Not Found" means the add-on is still off: see the table at the end of this section.
+
+**Part D - let each device learn the site (needs a signal, once per device)**
+
+Sign in to the ERP as usual and open a few pages. At the bottom-right a small badge shows `Online`. Open `/offline`: it says "The offline pages are ready on this device: they open with no connection." iPhone/iPad: Share, then Add to Home Screen, and open AMS from there (a page kept only as a Safari tab can lose its stored data after about a week unused, KI-025). Android Chrome: menu, Install app. Computer Chrome/Edge: the install icon in the address bar (optional).
+
+**Part E - the offline test (easiest on a computer with Chrome, signed in as an admin)**
+
+1. Press F12, open Application, then Service workers: the status must say "activated and is running". Tick **Offline**. (On a phone or tablet switch on airplane mode instead.)
+2. Reload the `/offline` page: it still opens.
+3. Open the card "Add a payment promise" (`/offline/promise`) and fill in: Name of the supplier or party `Test Supplier A`, Type, Amount (Rs) `1250.50`, Promised for a time in the future, Note `step 6 test`. Press **Save on this device**. Expected: "Saved on this device. It is sent automatically when the connection is back. You do not need to do anything else." The badge reads `Offline (Queued: 1)`.
+4. Add a second one (`Test Supplier B`, amount `500`): the badge reads `Offline (Queued: 2)`.
+5. Untick **Offline** (airplane mode off). Within a few seconds the badge shows `Syncing...` and then `Online`. Open "Waiting entries" (`/offline/outbox`): under "On this device" nothing is left, and "Answers from the server" says "Added to the ERP as PP-......" twice.
+6. Open the ERP's Payment Promises page (`/payment-promises/`): both test promises are there, once each.
+7. When you are done, delete the two test promises with the board's delete button: they are real records in the ERP's database.
+
+**Part F - look inside Turso (read only)**
+
+```bash
+cd ~/ams-check
+source .venv/bin/activate
+python tools/turso_peek.py
+```
+
+It asks for the address and the token again in hidden prompts (unless both are already set in the console). Expected: `Table sync_inbox: 2 entries  (2 posted)` and, for each entry, a line like `#2     posted    payment_promise   ERP number: PP-......`. What was typed stays hidden unless you add `--show-text` (for your own eyes: it is business data, so do not paste that screen anywhere). `--limit 30` shows more entries (at most 200) and `--status pending` only the ones not yet added to the ERP. It only reads: it creates, changes and deletes nothing, not even the table; and it never shows the address or the token.
+
+What Parts E and F prove together: the device kept the entries while it had no signal, the server received each entry once (Turso holds one row per entry, however often it was sent), added it to the ERP, and told the device to delete its copy (the waiting list is empty).
+
+**If something is wrong**
+
+| You see | Most likely | What to do |
+|---|---|---|
+| `/offline` answers "Not Found" | The add-on is off. | `python3 tools/pa_where.py` says whether the code arrived, whether the two lines are in the file and whether `requests` is installed; then Reload. The Web tab's **Error log** shows `Error loading module 'offline_sync'` and the reason when the add-on could not start (for example `No module named 'requests'`). |
+| No badge on the ERP pages | You are not signed in, or the old page layout is still loaded. | Sign in; Reload on the Web tab; refresh the browser page with Ctrl+F5. |
+| The badge says `Offline (Queued: N)` while you are online | The browser cannot reach the site, or the site is switched off. | Open the site in another tab; see "Every month" below. |
+| Entries stay waiting after the connection is back | The server cannot reach Turso, or the sign-in ended. | Sign in again and press **Sync Now**; read the message in the waiting list; run Part B and Part F. |
+| An entry says "Needs fixing" | The ERP refused it (for example an amount above the limit) or the server kept a newer copy. | Open it in the waiting list, correct it and save: it is queued again. |
+| Part B or F fails with a message from Turso | The database is asleep or blocked, or the token is wrong. | Read the message. Turso's free plan is reported to put a database to sleep after about 10 idle days and to block one that goes over its monthly limits: wake it on the Turso website. The entries are safe on the devices meanwhile. |
+
+**Every month (free plan):** PythonAnywhere's free web app expires unless you press the extend button on the Web tab (as its pages state, about once a month). Devices keep their entries until the site is back.
+
+**Switch it off again (two minutes, nothing is lost):** in the WSGI file put `#` in front of the two Turso lines (or delete them), Save, Reload. The add-on sleeps: its pages answer "Not Found", the layout loads nothing, and each device's next visit tells its browser to forget the offline pages. Entries still waiting on a device stay there until you switch the add-on on again.
+
 ### Copy an old backup into Turso (`tools/turso_import.py`)
 
 Stage 1 of the owner's choice (2026-12-22) to make Turso the ERP's main database. It only **copies**: the ERP keeps using its own SQLite file and nothing in the running app changes. Run it once, in a console with the virtualenv on (PythonAnywhere, which reaches Turso, or any computer).
@@ -197,3 +296,4 @@ What the six steps do: 1 reads the file (read-only, the file is never changed); 
 - 2026-12-22 · Offline-entry add-on step 4 of 6: POST /api/sync and GET /api/sync/hello, and the step that adds waiting entries to the ERP inside the same request (pilot: payment promise; a promise that arrives after its due time is accepted and shown overdue); 422 offline-sync tests (the Turso check tool gained a sixth step that tries the sync commands); no ERP table and no core file changed · CHG-0021 / ADR-0008 / arena/5136e26e-ams-turso · 03_ARCHITECTURE_DESIGN.md, 04_DATABASE_DESIGN.md, 05_API_ROUTES.md, 07_TESTING_QA.md, 08_SECURITY_ACCESS.md, 09_OPERATIONS_RUNBOOK.md
 - 2026-12-22 · Offline-entry add-on, stage 1 of the owner's choice to make Turso the ERP's main database: tools/turso_import.py copies an SQLite backup into a NEW, EMPTY Turso database (hidden prompts for the address and token; reads the file read-only; rehearses its commands on test tables; copies tables, rows, indexes, views, triggers and id counters; then proves the copy by reading every row back and comparing it value by value); TursoClient.batch() gained an optional setup list; the ERP itself is unchanged and still uses its own SQLite file (ADR-0007 stands) · CHG-0022 / BL-022 / arena/5136e26e-ams-turso; runbook section 10 gained "Copy an old backup into Turso"
 - 2026-12-22 · Offline-entry add-on step 5 of 6: runbook gained "The device side" (what staff see, installing, trying it with the browser's offline switch, an entry that needs fixing, starting a device from scratch, new versions) · CHG-0023 / arena/5136e26e-ams-turso · 09_OPERATIONS_RUNBOOK.md
+- 2026-12-23 · Offline-entry add-on step 6 of 6: the go-live checklist ("Going live on PythonAnywhere": find the live site, the six-step Turso check on a new database, the two Turso lines in the WSGI file, each device learns the site, the offline test offline -> queue -> reconnect -> promises on the ERP board, looking inside Turso, what to do if, the monthly extend button, switching the add-on off); tools/pa_where.py and tools/turso_peek.py (read-only; neither prints a token or an address); no add-on file, ERP table, route or page changed · CHG-0024 / arena/5136e26e-ams-turso

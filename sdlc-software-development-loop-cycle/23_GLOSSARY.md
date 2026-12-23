@@ -1,7 +1,7 @@
 ---
 title: Glossary
-doc_version: 1.0.3
-last_updated: 2026-12-22
+doc_version: 1.0.4
+last_updated: 2026-12-23
 owner: UNVERIFIED
 status: living
 update_triggers: new domain term
@@ -64,6 +64,9 @@ update_triggers: new domain term
 | **Shell** | The 13 addresses the service worker keeps: the three offline pages, nine scripts/style/icon files and the manifest |
 | **Build fingerprint** | A short hash of the shell's files, put on the first line of `/sw.js`; when a file changes the hash changes and devices fetch the new version |
 | **Offline hub** | `/offline`: the page a device shows when an ERP page cannot be reached; links to the promise form and the waiting list |
+| **Live folder** | The folder on PythonAnywhere that the web app really starts from (named in the WSGI file); `tools/pa_where.py` finds it |
+| **Check folder** | The folder (`~/ams-check`) where the owner keeps a copy of this project to run the checking tools in a console; it is not the live site |
+| **WSGI configuration file** | The start-up file of a PythonAnywhere web app (Web tab); it names the project folder and, for the offline add-on, holds the two Turso settings; it is outside the project and not in git |
 
 ## Change History (append-only)
 
@@ -73,3 +76,4 @@ update_triggers: new domain term
 | 2026-12-22 | Added 6 terms for the offline-sync add-on | AI agent (Arena) | CHG-0019 |
 | 2026-12-22 | Added pending/posted/rejected, post step, typed time and hello | AI agent (Arena) | CHG-0021 |
 | 2026-12-22 | Added device, queue, service worker, shell, build fingerprint, offline hub | AI agent (Arena) | CHG-0023 |
+| 2026-12-23 | Added live folder, check folder, WSGI configuration file | AI agent (Arena) | CHG-0024 |

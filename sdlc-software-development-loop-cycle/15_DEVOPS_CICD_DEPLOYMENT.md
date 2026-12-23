@@ -1,7 +1,7 @@
 ---
 title: DevOps, CI/CD and Deployment
-doc_version: 1.0.5
-last_updated: 2026-12-22
+doc_version: 1.0.6
+last_updated: 2026-12-23
 owner: UNVERIFIED
 status: living
 update_triggers: pipeline/infra/deploy/release change
@@ -42,9 +42,11 @@ import commit (`1f1fb90 Merge pull request #43`).
 | Data status | `python tools/data_status.py` | on demand |
 | Turso connectivity check | `python tools/turso_check.py` (PythonAnywhere console, venv on; it asks for the address and the token in hidden prompts) | on demand |
 | Copy a backup into Turso | `python tools/turso_import.py "<file>"` (PythonAnywhere console or any computer, venv on; hidden prompts for the address and token; always a NEW, EMPTY Turso database in region AWS us-east-1; `--dry-run` first; runbook `SDLC/09` section 10) | once, when the owner chooses |
+| Find the live site on PythonAnywhere | `python3 tools/pa_where.py` (PythonAnywhere console, no virtualenv needed; read-only; shows where the WSGI file, the live folder and the virtualenv are, whether the two Turso settings are set and what is still to do; never shows a value) | on demand, first thing of the go-live checklist |
+| Look inside the Turso inbox | `python tools/turso_peek.py [--limit N] [--status pending/posted/rejected] [--show-text]` (venv on; hidden prompts for the address and token; read-only) | on demand |
 
 Web process deliberately runs **no background workers** (`wsgi.py:24–33`).
-The offline-sync add-on keeps that rule: no threads; each Turso call is one short https request (build step 6 gives the full PythonAnywhere checklist). Since build step 4 the add-on has two sync routes (`/api/sync`, `/api/sync/hello`) and since step 5 six device routes (`/sw.js`, `/manifest.json`, `/pwa/<file>`, `/offline`, `/offline/promise`, `/offline/outbox`); until `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are set in the PythonAnywhere WSGI file the sync routes answer HTTP 503 `sync_not_configured`, the device routes answer 404 (`/sw.js` becomes a script that removes the service worker) and the layout loads none of the offline scripts; after an upload and a Reload the changed files give a new build fingerprint, so devices fetch the new version on their next visit; and the first deploy of the add-on needs `pip install -r requirements.txt` (adds `requests`, CHG-0019).
+The offline-sync add-on keeps that rule: no threads; each Turso call is one short https request (the full PythonAnywhere checklist is in `SDLC/09_OPERATIONS_RUNBOOK.md`, "Going live on PythonAnywhere"). Since build step 4 the add-on has two sync routes (`/api/sync`, `/api/sync/hello`) and since step 5 six device routes (`/sw.js`, `/manifest.json`, `/pwa/<file>`, `/offline`, `/offline/promise`, `/offline/outbox`); until `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are set in the PythonAnywhere WSGI file the sync routes answer HTTP 503 `sync_not_configured`, the device routes answer 404 (`/sw.js` becomes a script that removes the service worker) and the layout loads none of the offline scripts; after an upload and a Reload the changed files give a new build fingerprint, so devices fetch the new version on their next visit; and the first deploy of the add-on needs `pip install -r requirements.txt` (adds `requests`, CHG-0019).
 
 ## 4. Database migrations in deploy
 
@@ -86,3 +88,4 @@ Ops detail lives in [16_OBSERVABILITY](16_OBSERVABILITY_AND_OPERATIONS.md) and r
 | 2026-12-22 | Deploy note: the add-on's routes answer 503 until the Turso settings exist | AI agent (Arena) | CHG-0021 |
 | 2026-12-22 | Added tools/turso_import.py to the runtime processes | AI agent (Arena) | CHG-0022 |
 | 2026-12-22 | Deploy note: the device routes answer 404 until the Turso settings exist; a Reload gives devices the new version | AI agent (Arena) | CHG-0023 |
+| 2026-12-23 | Added pa_where and turso_peek to the runtime tools; pointer to the go-live checklist | AI agent (Arena) | CHG-0024 |

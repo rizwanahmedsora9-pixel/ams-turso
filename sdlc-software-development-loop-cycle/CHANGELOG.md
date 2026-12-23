@@ -1,7 +1,7 @@
 ---
 title: Changelog (append-only, newest first)
-doc_version: 1.0.17
-last_updated: 2026-12-22
+doc_version: 1.0.18
+last_updated: 2026-12-23
 owner: UNVERIFIED
 status: living
 update_triggers: every change to the app
@@ -10,6 +10,14 @@ update_triggers: every change to the app
 # Changelog
 
 Newest at top. Append-only — never rewrite or delete entries.
+
+## CHG-0024 — 2026-12-23 — feat
+
+- **Summary:** Offline-entry add-on, **build step 6 of 6: the PythonAnywhere go-live checklist and two read-only helper tools.** (1) **Checklist:** `SDLC/09_OPERATIONS_RUNBOOK.md`, section "Going live on PythonAnywhere (build step 6)": six parts (find the live site and pull the new code; the six-step Turso check on a NEW database; the two Turso lines in the WSGI file, then Reload; each device learns the site; the offline test offline -> queue -> reconnect -> the promises appear on the ERP board; look inside Turso), a table "If something is wrong", the monthly extend button and how to switch the add-on off again. Every on-screen text it quotes was copied from the real pages. (2) **`tools/pa_where.py`** (standard library only, so no virtualenv is needed; no network; read-only): finds the WSGI file (`/var/www/*wsgi*.py`) and the live folder it names; says for each Turso setting `set` / `NOT set` / `EMPTY` / set by a formula (never the value; the token only by its length); shows the live folder's GitHub project, branch and latest change and whether `git pull` can run (git runs with optional locks off, so even its own index is not touched); whether the add-on and the layout hook are there and whether the add-on is older than the one in the check folder; the database file; the disk use; the virtualenvs with Flask, Flask-SQLAlchemy and `requests`; then prints the exact commands still to do (paths with spaces quoted). It advises no `git pull` when the live folder is no git clone or pulls from another project, and says "could not be read" rather than guess. Everything it prints passes a last filter that hides tokens and Turso addresses. (3) **`tools/turso_peek.py`** (read-only): lists what is in the Turso inbox (counts per state, newest entries first: state, kind, ERP number, user, device, short tag, typed / arrived / added-to-the-ERP times in Pakistan time, the reason of a refusal); the typed text is fetched only with `--show-text`; the screen never shows the address or the token, so it can be pasted into a chat; only SELECT / PRAGMA are sent.
+- **Files touched:** new `tools/pa_where.py`, `tools/turso_peek.py`, `tests/test_offline_sync_where_tool.py`, `tests/test_offline_sync_peek_tool.py`. No add-on file, no core ERP file, no route and no table changed (`blueprints/offline_sync` stays at version 0.3.0).
+- **Verification:** 677 offline-sync tests (676 passed, 1 skipped: the real-browser test needs a Chromium that was not available on this machine; about 184 s; no network and no Turso account needed); 40 + 77 of them are new. Deliberate breakages of the new code, each in the real file and each required to be caught by a test: 33 for `turso_peek.py` and 86 for `pa_where.py`, all caught. The first run of the peek tool missed 3 (among them the "added to the ERP" time, checked only loosely, and a command refused by Turso, which had no exit-code test) and the first run of the where tool missed 5 (a virtualenv inside the live folder, the layout hook and one of the two Turso lines were not tested alone, and a guard against listing a database file twice turned out to be unnecessary and was removed); each got a test or was removed. A static scan (vermin) finds nothing newer than Python 3.7 in the add-on and the tools (the PythonAnywhere console has 3.10.12). The helpers were run in this sandbox on fake accounts and on the in-process fake Turso, NOT on the owner's PythonAnywhere account or on real Turso (KI-027); the checklist's on-screen texts were compared with the page files, not with a real device.
+- **Docs updated:** `SDLC/03_ARCHITECTURE_DESIGN.md`, `SDLC/07_TESTING_QA.md`, `SDLC/08_SECURITY_ACCESS.md`, `SDLC/09_OPERATIONS_RUNBOOK.md`, `SDLC/10_CHANGELOG.md`, `01_PRD.md`, `04_FEATURE_CATALOG.md`, `05_SRS_FUNCTIONAL_AND_NFR.md`, `12_CONFIG_ENV_AND_SECRETS_MAP.md`, `13_SECURITY_AND_PRIVACY.md`, `14_TEST_STRATEGY_AND_QA.md`, `15_DEVOPS_CICD_DEPLOYMENT.md`, `17_DEVELOPER_ONBOARDING.md`, `21_ROADMAP_AND_BACKLOG.md`, `22_RISK_REGISTER.md`, `23_GLOSSARY.md`, `CHANGELOG.md`, `KNOWN_ISSUES_AND_TECH_DEBT.md`, `REQUIREMENTS_TRACEABILITY.md`, `SDLC_LOOP_LOG.md`. New ids: F-136, FR-079, SEC-016, TC-013, R-024, KI-027, US-013; BL-018 written; KI-018 and KI-019 extended.
+- **Author:** AI agent (Arena)
 
 ## CHG-0023 — 2026-12-22 — feat
 

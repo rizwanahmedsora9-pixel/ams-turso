@@ -1,7 +1,7 @@
 ---
 title: SDLC Loop Log (append-only)
-doc_version: 1.0.17
-last_updated: 2026-12-22
+doc_version: 1.0.18
+last_updated: 2026-12-23
 owner: UNVERIFIED
 status: living
 update_triggers: every change to the app
@@ -61,3 +61,4 @@ Append-only, newest on top. Every change mapped to the phases it traversed.
 | 2026-12-20 | Storage program Phase 5 — measured cleanup previews + runbook (zero deletions) | AI agent (Arena) | CHG-0018 |
 | 2026-12-22 | Recorded CHG-0021 (offline add-on step 4 of 6) | AI agent (Arena) | CHG-0021 |
 | 2026-12-22 | Recorded CHG-0022 (offline add-on: copy tool for an SQLite backup) | AI agent (Arena) | CHG-0022 |
+| 2026-12-23 | Recorded CHG-0024 (offline add-on step 6: go-live checklist, pa_where, turso_peek) | AI agent (Arena) | CHG-0024 |

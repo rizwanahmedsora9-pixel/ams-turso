@@ -1,7 +1,7 @@
 ---
 title: Risk Register
-doc_version: 1.0.5
-last_updated: 2026-12-22
+doc_version: 1.0.6
+last_updated: 2026-12-23
 owner: UNVERIFIED
 status: living
 update_triggers: new/changed risk
@@ -36,6 +36,7 @@ Likelihood/Impact: L/M/H. Owner `UNVERIFIED` (assume repo maintainer).
 | R-021 | One offline entry whose ERP step keeps failing is retried on every sync and fills the log; the device keeps showing it as "received" | L | L | it stays `pending` and visible; other entries are not affected; every failure is logged with the entry id | retry cap and an admin view (BL-021) | KI-020 |
 | R-022 | The first real copy into Turso has not been run (the tool is proven on a stand-in only): the hosted Turso may check links between tables, limit request sizes or answer slower than expected | M | M | the tool rehearses its exact commands on test tables before copying and stops in plain words; groups are small (up to 100 rows / 200 KB); the link check is switched off per request; safe to re-run; refuses a used database | the owner runs `--dry-run`, then the real copy on a new empty database; a FAIL names the step and the fix is in the tool | KI-023 |
 | R-023 | An entry typed on a device is late, or lost, because that device does not get a signal while the app is open, or its browser storage is cleared: iPhone/iPad Safari cannot send in the background; a page kept only as a Safari tab loses its stored data after about 7 days of not being opened; clearing site data or removing the installed app deletes unsent entries | M | M | the badge always shows `Offline (Queued: N)`; entries are sent when the app opens, when it becomes visible, when the browser comes online, after each save and on Sync Now; the app asks the browser to keep its storage; the step-6 checklist tells staff to install the app (Share > Add to Home Screen on iPhone/iPad), to open it once they have a signal and to look at the badge | staff open the app after coming back into signal; the owner sees waiting entries as `pending`/`posted` rows in Turso | KI-025, SEC-015 |
+| R-024 | Going live on PythonAnywhere depends on facts nobody could check from outside: where the WSGI file and the live folder are, whether the live folder is a git clone of this project, and whether `requests` is installed in the live virtualenv. A failed add-on import is only written to the error log, so the add-on would silently be missing | M | M | `tools/pa_where.py` looks at all of it and prints the exact commands; the checklist ends each part with something to see (`/offline` shows the hub; the six-step check says PASS); the table "If something is wrong" names the error-log line; `tests/test_offline_sync_module.py` catches a broken import before release | the owner sends the `pa_where` screen; nothing is changed until it is read | KI-019, KI-027 |
 
 ## Change History (append-only)
 
@@ -47,3 +48,4 @@ Likelihood/Impact: L/M/H. Owner `UNVERIFIED` (assume repo maintainer).
 | 2026-12-22 | R-017 mitigated, R-019 updated after the live check, added R-021 | AI agent (Arena) | CHG-0021 |
 | 2026-12-22 | Added R-022 (first real copy into Turso not yet run) | AI agent (Arena) | CHG-0022 |
 | 2026-12-22 | Added R-023 (entries wait on devices that stay offline or lose their browser storage) | AI agent (Arena) | CHG-0023 |
+| 2026-12-23 | Added R-024 (going live depends on facts that could not be checked from outside) | AI agent (Arena) | CHG-0024 |

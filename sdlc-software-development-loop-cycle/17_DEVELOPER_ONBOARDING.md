@@ -1,7 +1,7 @@
 ---
 title: Developer Onboarding
-doc_version: 1.0.3
-last_updated: 2026-12-22
+doc_version: 1.0.4
+last_updated: 2026-12-23
 owner: UNVERIFIED
 status: living
 update_triggers: setup/command/convention change
@@ -43,6 +43,8 @@ Optional extras: `requirements-pdf.txt` (PDF receipts), `-crypto` (encrypted bac
 | Restore drill | `python tools/restore_drill.py <backup.amsenc>` |
 | Data status | `python tools/data_status.py` |
 | Append SDLC entry (legacy) | `python tools/sdlc_append.py "what changed" --ref "PR #n" --files 01_PRD.md` |
+| Find the live site on PythonAnywhere (read-only) | `python3 tools/pa_where.py` |
+| Look inside the Turso inbox (read-only) | `python tools/turso_peek.py` |
 | Doc check (this folder) | `sdlc-software-development-loop-cycle/scripts/check_docs.sh` |
 
 ## 4. Folder guide
@@ -55,7 +57,7 @@ models/              SQLAlchemy models (2 binds) — 18 files
 utils/               audit, money, module_loader, pkg_wire, sessions, …
 full_db_sync/        stdlib snapshot engine (.amsdb)
 templates/ static/   Jinja (153) + vanilla JS/CSS (25) + vendored libs
-tools/               CLI ops (maintenance, e2e probes, urlmap, sdlc_append)
+tools/               CLI ops (maintenance, e2e probes, urlmap, sdlc_append; Turso: turso_check, turso_import, turso_peek; pa_where = where is my live site)
 tests/               pytest suite
 SDLC/                legacy living docs (still valid)
 sdlc-software-development-loop-cycle/   ← this system (canonical)
@@ -88,3 +90,4 @@ FIXES-*.md, *_PLAN.md, DEPLOY_*.md      root-level working docs (evidence source
 | 2026-12-22 | Folder guide lists blueprints/offline_sync/ | AI agent (Arena) | CHG-0019 |
 | 2026-12-22 | Folder guide: offline_sync routes, inbox, posting and handlers | AI agent (Arena) | CHG-0021 |
 | 2026-12-22 | Folder guide: offline_sync device side (pages, static, templates, tests/js) | AI agent (Arena) | CHG-0023 |
+| 2026-12-23 | Folder guide and tool table: pa_where, turso_peek (and the other Turso tools) | AI agent (Arena) | CHG-0024 |
