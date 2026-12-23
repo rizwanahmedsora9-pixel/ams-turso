@@ -13,6 +13,9 @@ Test knobs:
     fake.requests_seen      every POST received (path, headers, parsed JSON)
     fake.queue_response()   answer the next POST with a canned status/body
     fake.delay              seconds to wait before answering (timeout tests)
+    enforce_foreign_keys    True = every new connection starts with ``PRAGMA foreign_keys = ON``.
+                            The hosted Turso may do exactly that (reports say it does; the libSQL docs
+                            say "off"), so the tools are tested in BOTH worlds.
 """
 from __future__ import annotations
 
@@ -78,9 +81,10 @@ def _encode_value(value):
 
 # --------------------------------------------------------- the server ----
 class FakeTurso:
-    def __init__(self, db_path, token="test-token"):
+    def __init__(self, db_path, token="test-token", enforce_foreign_keys=False):
         self.db_path = str(db_path)
         self.token = token
+        self.enforce_foreign_keys = enforce_foreign_keys
         self.requests_seen = []
         self.delay = 0.0
         self._canned = []
@@ -177,6 +181,8 @@ class FakeTurso:
         if not requests or requests[-1].get("type") != "close":
             raise BadRequest("this test server requires every pipeline to end with 'close'")
         con = sqlite3.connect(self.db_path, timeout=10, isolation_level=None)  # one connection = one stream
+        if self.enforce_foreign_keys:
+            con.execute("PRAGMA foreign_keys = ON")
         try:
             results = []
             for request in requests:

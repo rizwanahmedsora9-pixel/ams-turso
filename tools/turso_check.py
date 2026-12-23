@@ -416,11 +416,12 @@ def _ask_token(say, ask_hidden) -> str:
     )
 
 
-def _ask_for_missing(env, say, ask_hidden) -> dict:
+def _ask_for_missing(env, say, ask_hidden, intro: str = INTRO) -> dict:
     """Return a copy of ``env`` in which the address and the token are filled in by asking.
 
     Only what is missing is asked.  Nothing is asked in local-test-file mode, or when both are set.
     Nothing is saved: the answers live in this copy, for this run only.
+    ``intro`` is the explanation printed before the first question (tools/turso_import.py has its own).
     """
     env = dict(env)
     if clean_value(env.get(ENV_LOCAL_DB)):
@@ -433,7 +434,7 @@ def _ask_for_missing(env, say, ask_hidden) -> dict:
         say("(To type new ones instead, run  unset TURSO_DATABASE_URL TURSO_AUTH_TOKEN  and start this check again.)")
         say()
         return env
-    say(INTRO)
+    say(intro)
     if need_url:
         env[ENV_URL] = _ask_address(say, ask_hidden)
     else:

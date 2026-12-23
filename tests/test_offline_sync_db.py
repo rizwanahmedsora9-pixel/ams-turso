@@ -160,6 +160,43 @@ def test_batch_rolls_back_ddl_too(client):
     assert client.execute("SELECT COUNT(*) FROM sqlite_master WHERE name = 'gone'").scalar() == 0
 
 
+def test_batch_setup_statements_run_first_and_the_batch_still_works(client):
+    client.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, n TEXT UNIQUE)")
+    results = client.batch(
+        [("INSERT INTO t (n) VALUES (?)", ["a"]), "SELECT COUNT(*) FROM t"],
+        setup=["PRAGMA foreign_keys = OFF", "PRAGMA foreign_keys = OFF"],
+    )
+    assert len(results) == 2 and results[0].rows_affected == 1 and results[1].scalar() == 1
+
+
+def test_batch_setup_pragma_is_in_force_inside_the_batch(client):
+    results = client.batch(["PRAGMA foreign_keys"], setup=["PRAGMA foreign_keys = OFF"])
+    assert results[0].scalar() == 0
+
+
+def test_a_failing_statement_still_reports_its_own_number_and_rolls_back_when_there_is_setup(client):
+    client.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, n TEXT UNIQUE)")
+    with pytest.raises(TursoQueryError) as caught:
+        client.batch(
+            [("INSERT INTO t (n) VALUES (?)", ["a"]), ("INSERT INTO t (n) VALUES (?)", ["a"])],
+            setup=["PRAGMA foreign_keys = OFF"],
+        )
+    assert caught.value.statement_index == 1  # counted among the statements, the setup does not shift it
+    assert client.execute("SELECT COUNT(*) FROM t").scalar() == 0
+
+
+def test_a_failing_setup_statement_stops_everything_before_the_transaction(client):
+    with pytest.raises(TursoQueryError) as caught:
+        client.batch(["CREATE TABLE must_not_exist (id INTEGER)"], setup=["THIS IS NOT SQL"])
+    assert caught.value.statement_index is None
+    assert client.execute("SELECT COUNT(*) FROM sqlite_master WHERE name = 'must_not_exist'").scalar() == 0
+    assert client.execute("SELECT 1").scalar() == 1
+
+
+def test_an_empty_batch_runs_no_setup(client):
+    assert client.batch([], setup=["THIS IS NOT SQL"]) == []
+
+
 def test_empty_batch_and_empty_execute_each_do_nothing(client):
     assert client.batch([]) == []
     assert client.execute_each([]) == []
@@ -246,6 +283,52 @@ def test_batch_is_one_request_with_begin_commit_and_a_conditional_rollback(fake)
     assert steps[1]["condition"] == {"type": "ok", "step": 0}
     assert steps[3]["condition"] == {"type": "ok", "step": 2}
     assert steps[4]["condition"] == {"type": "not", "cond": {"type": "ok", "step": 3}}
+
+
+def test_batch_with_setup_is_still_one_request_and_the_setup_comes_before_begin(fake):
+    with http_client(fake) as client:
+        client.batch(["CREATE TABLE t (id INTEGER)"], setup=["PRAGMA foreign_keys = OFF", "PRAGMA busy_timeout = 1000"])
+    (seen,) = fake.requests_seen
+    steps = seen["json"]["requests"][0]["batch"]["steps"]
+    assert [s["stmt"]["sql"] for s in steps] == [
+        "PRAGMA foreign_keys = OFF", "PRAGMA busy_timeout = 1000", "BEGIN IMMEDIATE", "CREATE TABLE t (id INTEGER)", "COMMIT", "ROLLBACK",
+    ]  # fmt: skip
+    assert "condition" not in steps[0]
+    assert steps[1]["condition"] == {"type": "ok", "step": 0}
+    assert steps[2]["condition"] == {"type": "ok", "step": 1}  # the transaction only starts if the setup worked
+    assert steps[3]["condition"] == {"type": "ok", "step": 2}
+    assert steps[4]["condition"] == {"type": "ok", "step": 3}
+    assert steps[5]["condition"] == {"type": "not", "cond": {"type": "ok", "step": 4}}
+
+
+def test_setup_can_switch_foreign_key_checking_off_for_one_batch_only(tmp_path, monkeypatch):
+    """A server that checks the links between tables by default (as the hosted Turso may) can be told not to, per request."""
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1,localhost")
+    monkeypatch.setenv("no_proxy", "127.0.0.1,localhost")
+    with FakeTurso(tmp_path / "strict.db", token=TOKEN, enforce_foreign_keys=True) as server:
+        with http_client(server) as client:
+            client.batch(
+                [
+                    "CREATE TABLE p (id INTEGER PRIMARY KEY)",
+                    "CREATE TABLE c (id INTEGER PRIMARY KEY, p INTEGER REFERENCES p(id))",
+                ]
+            )
+            with pytest.raises(TursoQueryError, match="FOREIGN KEY"):
+                client.batch(["INSERT INTO c VALUES (1, 99)"])  # no parent 99: refused
+            client.batch(["INSERT INTO c VALUES (1, 99)"], setup=["PRAGMA foreign_keys = OFF"])  # accepted
+            assert client.execute("SELECT COUNT(*) FROM c").scalar() == 1
+            with pytest.raises(TursoQueryError, match="FOREIGN KEY"):  # the next request is back to the server default
+                client.batch(["INSERT INTO c VALUES (2, 98)"])
+
+
+def test_foreign_key_off_is_a_no_op_inside_a_transaction_which_is_why_it_must_be_setup(tmp_path, monkeypatch):
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1,localhost")
+    monkeypatch.setenv("no_proxy", "127.0.0.1,localhost")
+    with FakeTurso(tmp_path / "strict2.db", token=TOKEN, enforce_foreign_keys=True) as server:
+        with http_client(server) as client:
+            client.batch(["CREATE TABLE p (id INTEGER PRIMARY KEY)", "CREATE TABLE c (id INTEGER PRIMARY KEY, p INTEGER REFERENCES p(id))"])
+            with pytest.raises(TursoQueryError, match="FOREIGN KEY"):
+                client.batch(["PRAGMA foreign_keys = OFF", "INSERT INTO c VALUES (1, 99)"])  # inside the transaction: too late
 
 
 def test_execute_each_is_one_round_trip(fake):

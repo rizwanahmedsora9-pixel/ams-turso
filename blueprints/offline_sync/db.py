@@ -242,26 +242,40 @@ class TursoClient:
                 outcomes.append(Outcome(error=_query_error(item.get("error"), index)))
         return outcomes
 
-    def batch(self, statements) -> List[ResultSet]:
+    def batch(self, statements, setup=()) -> List[ResultSet]:
         """Run several statements as ONE transaction: all happen, or none do.
 
         On failure everything is rolled back and TursoQueryError is raised;
         ``statement_index`` says which statement (0-based) was the problem.
+
+        ``setup`` statements run first, on the same connection but OUTSIDE the transaction
+        (a PRAGMA such as ``PRAGMA foreign_keys = OFF`` does nothing inside one).  The
+        transaction only starts if every setup statement worked; when one fails, nothing
+        is run and TursoQueryError is raised (its ``statement_index`` is None).
         """
         statements = list(statements)
         if not statements:
             return []
+        setup = list(setup)
+        lead = len(setup)  # BEGIN is step ``lead``; the statements are steps lead+1 .. lead+count
         count = len(statements)
-        # step 0 = BEGIN, steps 1..count = the statements, then COMMIT, then a
-        # ROLLBACK that only runs if COMMIT did not succeed.  Each step runs only
-        # if the previous one worked.
-        steps: list = [{"stmt": {"sql": "BEGIN IMMEDIATE"}}]
+        steps: list = []
+        for i, statement in enumerate(setup):
+            step = {"stmt": _wire_statement(statement)}
+            if i:
+                step["condition"] = {"type": "ok", "step": i - 1}
+            steps.append(step)
+        begin = {"stmt": {"sql": "BEGIN IMMEDIATE"}}
+        if lead:
+            begin["condition"] = {"type": "ok", "step": lead - 1}
+        steps.append(begin)
+        # Each step runs only if the previous one worked.  COMMIT comes last, then a ROLLBACK
+        # that only runs if COMMIT did not succeed.
         for i, statement in enumerate(statements):
-            steps.append({"condition": {"type": "ok", "step": i}, "stmt": _wire_statement(statement)})
-        steps.append({"condition": {"type": "ok", "step": count}, "stmt": {"sql": "COMMIT"}})
-        steps.append(
-            {"condition": {"type": "not", "cond": {"type": "ok", "step": count + 1}}, "stmt": {"sql": "ROLLBACK"}}
-        )
+            steps.append({"condition": {"type": "ok", "step": lead + i}, "stmt": _wire_statement(statement)})
+        commit = lead + count + 1
+        steps.append({"condition": {"type": "ok", "step": commit - 1}, "stmt": {"sql": "COMMIT"}})
+        steps.append({"condition": {"type": "not", "cond": {"type": "ok", "step": commit}}, "stmt": {"sql": "ROLLBACK"}})
 
         item = self._pipeline([{"type": "batch", "batch": {"steps": steps}}])[0]
         if item.get("type") != "ok":
@@ -272,10 +286,11 @@ class TursoClient:
             return result["step_results"], result["step_errors"]
 
         step_results, step_errors = self._parse(read)
-        for step in list(range(1, count + 1)) + [0, count + 1]:  # statements first, then BEGIN/COMMIT
+        # the statements first (the most useful error), then the setup, BEGIN and COMMIT
+        for step in list(range(lead + 1, lead + count + 1)) + list(range(lead)) + [lead, commit]:
             if step_errors[step]:
-                raise _query_error(step_errors[step], step - 1 if 1 <= step <= count else None)
-        return [self._parse(lambda i=i: _result_set(step_results[i])) for i in range(1, count + 1)]
+                raise _query_error(step_errors[step], step - lead - 1 if lead < step <= lead + count else None)
+        return [self._parse(lambda i=i: _result_set(step_results[i])) for i in range(lead + 1, lead + count + 1)]
 
     def close(self) -> None:
         """Release the connection.  Safe to call any number of times."""

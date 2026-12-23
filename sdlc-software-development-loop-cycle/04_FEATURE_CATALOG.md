@@ -1,6 +1,6 @@
 ---
 title: Feature Catalog
-doc_version: 1.0.5
+doc_version: 1.0.6
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -156,6 +156,7 @@ Full route list: [09_API_AND_INTERFACE_SPEC.md](09_API_AND_INTERFACE_SPEC.md) an
 | F-132 | Public uploads serving | ACTIVE | `/uploads/<path:filename>` | `app/blueprints/misc/extra.py:109` |
 | F-133 | Unpaid export / fix system issues / dummy data | ACTIVE | `/export_unpaid_transactions`, `/fix_system_issues`, `/generate_dummy_data` | `app/blueprints/misc/extra.py` |
 | F-134 | Offline entry + Turso inbox add-on (pilot: payment promise) | PARTIAL - build step 4 of 6: connection layer (live check passed), `sync_inbox`, the receiving side (`POST /api/sync`, the post step into the ERP, the pilot payment-promise handler) and `tools/turso_check.py`; no phone-side pages yet (steps 5-6); without Turso settings the routes answer 503 and nothing else changes | `POST /api/sync`, `GET /api/sync/hello` (planned: `/sw.js`, `/offline*`) | `blueprints/offline_sync/*`, `tools/turso_check.py`, `tests/test_offline_sync_*.py`, ADR-0007, ADR-0008 |
+| F-135 | Copy an SQLite backup into a NEW Turso database (`tools/turso_import.py`) - stage 1 of the owner's choice to make Turso the ERP's main database | PARTIAL - the copy tool only (proven on the in-process fake Turso with a copy of the real backup; the first real run is the owner's, KI-023); the ERP still reads and writes its own SQLite file | command line only: `python tools/turso_import.py "<file>" [--dry-run] [--only a,b] [--skip a,b] [--quick]` | `tools/turso_import.py`, `blueprints/offline_sync/db.py` (`batch(setup=)`), `tests/test_offline_sync_import_tool.py`, BL-022 |
 
 ## Cross-cutting (not routes)
 
@@ -178,3 +179,4 @@ Full route list: [09_API_AND_INTERFACE_SPEC.md](09_API_AND_INTERFACE_SPEC.md) an
 | 2026-12-16 | F-023 cancellation/revert now return-aware with exact lot history | AI agent (Arena) | CHG-0010 |
 | 2026-12-22 | Added F-134 offline entry + Turso inbox add-on (PARTIAL, step 3 of 6) | AI agent (Arena) | CHG-0019 |
 | 2026-12-22 | F-134: build step 4 of 6 (receiving routes, post step, pilot handler) | AI agent (Arena) | CHG-0021 |
+| 2026-12-22 | Added F-135 copy an SQLite backup into a new Turso database (PARTIAL: stage 1 of BL-022) | AI agent (Arena) | CHG-0022 |

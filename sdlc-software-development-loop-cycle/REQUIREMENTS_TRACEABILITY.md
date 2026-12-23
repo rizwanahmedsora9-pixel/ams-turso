@@ -1,6 +1,6 @@
 ---
 title: Requirements Traceability Matrix
-doc_version: 1.0.3
+doc_version: 1.0.4
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -57,6 +57,8 @@ features from [04_FEATURE_CATALOG](04_FEATURE_CATALOG.md).
 | FR-076 | F-134 | `posting.py`, `handlers/payment_promise.py` | `test_offline_sync_posting`, `test_offline_sync_payment_promise`, `test_offline_sync_api` | Covered |
 | NFR-011 | F-134 | `config.py`, `db.py`, `tools/turso_check.py` (token never printed or logged; https enforced) | `test_offline_sync_config`, `test_offline_sync_db`, `test_offline_sync_check_tool` | Covered |
 | NFR-012 | F-134 | `posting.py`, `handlers/payment_promise.py`, `routes/sync_api.py` | `test_offline_sync_posting`, `test_offline_sync_payment_promise`, `test_offline_sync_api` | Covered |
+| FR-077 | F-135 | `tools/turso_import.py`, `blueprints/offline_sync/db.py` (`batch(setup=)`) | `test_offline_sync_import_tool`, `test_offline_sync_db` | Covered on the fake Turso (first real run: KI-023) |
+| NFR-013 | F-135 | `tools/turso_import.py` (read-only source, no deletes, every row read back and compared, nothing printed) | `test_offline_sync_import_tool` | Covered (35 deliberate breakages caught) |
 
 **Coverage summary (`INFERRED` from matrix):** strong on ledgers/tracking/booking/chronology;
 gaps in accounts UI, notifications, wipes, backups, GRN e2e, security-hook regression tests.
@@ -70,3 +72,4 @@ No coverage % measured (no tooling).
 | 2026-12-16 | Linked FR-012/015 to cancellation and snapshot regression coverage | AI agent (Arena) | CHG-0010 |
 | 2026-12-22 | Added FR-072..FR-074 and NFR-011 rows (offline-sync add-on) | AI agent (Arena) | CHG-0019 |
 | 2026-12-22 | FR-072 partial, FR-073/074 live-verified, added FR-075, FR-076, NFR-012 rows | AI agent (Arena) | CHG-0021 |
+| 2026-12-22 | Added FR-077 and NFR-013 rows (copy an SQLite backup into Turso) | AI agent (Arena) | CHG-0022 |
