@@ -1,6 +1,6 @@
 ---
 title: ADR-0007 — Offline entry on phones as an auto-loaded add-on with a Turso inbox (no new ERP table)
-doc_version: 1.0.2
+doc_version: 1.0.3
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: accepted
@@ -8,6 +8,8 @@ update_triggers: offline-sync design, Turso table, sync driver or hosting-limit 
 ---
 
 # ADR-0007: Offline entry on phones as an auto-loaded add-on with a Turso inbox
+
+> **Reading note (added in CHG-0023):** in this record "phone" means any device the staff use (a phone, a tablet or a computer): the queue is browser JavaScript, not a Flask part and not a separate app. The decision itself is unchanged.
 
 - **Date:** 2026-12-22
 - **Status:** Accepted (owner chose each point below while the add-on was designed; the three open points were decided in build step 4: ADR-0008)
@@ -38,3 +40,4 @@ update_triggers: offline-sync design, Turso table, sync driver or hosting-limit 
 |------|--------|----|-------------------------|
 | 2026-12-22 | Recorded the offline add-on, the Turso `sync_inbox` inbox and the `requests` driver (build step 3 of 6) | AI agent (Arena) | CHG-0019 |
 | 2026-12-22 | Open points decided (ADR-0008); live connection check passed; step 4 files added to the evidence | AI agent (Arena) | CHG-0021 |
+| 2026-12-22 | Reading note: "phone" means any device (wording only; the decision is unchanged) | AI agent (Arena) | CHG-0023 |

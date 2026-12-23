@@ -1,6 +1,6 @@
 ---
 title: Requirements Traceability Matrix
-doc_version: 1.0.4
+doc_version: 1.0.5
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -50,7 +50,7 @@ features from [04_FEATURE_CATALOG](04_FEATURE_CATALOG.md).
 | FR-069 | F-119 | `activity_capture.py` | — | Gap |
 | FR-070 | F-104 | `legacy_migration.py` | — | Gap |
 | NFR-001..010 | F-140..146 | hooks/services as cited in 05 | suite smoke | Partial |
-| FR-072 | F-134 | server: `routes/sync_api.py`, `inbox.py`, `posting.py`; phone (planned, step 5): `static/offline-queue.js`, `static/sw.js` | `test_offline_sync_api`, `test_offline_sync_inbox` (server half only) | Partial |
+| FR-072 | F-134 | server: `routes/sync_api.py`, `inbox.py`, `posting.py`; device: `static/offline-queue.js`, `static/sw.js`, `routes/pages.py` | `test_offline_sync_api`, `test_offline_sync_inbox`, `test_offline_sync_pwa`, `test_offline_sync_browser`, `tests/js/offline_queue_engine.js` | Covered on the fake Turso and in a real browser (live run: step 6, KI-021) |
 | FR-073 | F-134 | `blueprints/offline_sync/{config,db,local_db}.py` | `test_offline_sync_config`, `test_offline_sync_db`, `test_offline_sync_module` | Covered; live check passed 2026-12-22 |
 | FR-074 | F-134 | `blueprints/offline_sync/schema.py`, `tools/turso_check.py` | `test_offline_sync_schema`, `test_offline_sync_check_tool` | Covered; live check passed 2026-12-22 |
 | FR-075 | F-134 | `routes/sync_api.py`, `inbox.py` | `test_offline_sync_api`, `test_offline_sync_inbox`, `test_offline_sync_module`, `test_offline_sync_check_tool` | Covered (live Turso: run `tools/turso_check.py`, step 5; KI-021) |
@@ -58,7 +58,9 @@ features from [04_FEATURE_CATALOG](04_FEATURE_CATALOG.md).
 | NFR-011 | F-134 | `config.py`, `db.py`, `tools/turso_check.py` (token never printed or logged; https enforced) | `test_offline_sync_config`, `test_offline_sync_db`, `test_offline_sync_check_tool` | Covered |
 | NFR-012 | F-134 | `posting.py`, `handlers/payment_promise.py`, `routes/sync_api.py` | `test_offline_sync_posting`, `test_offline_sync_payment_promise`, `test_offline_sync_api` | Covered |
 | FR-077 | F-135 | `tools/turso_import.py`, `blueprints/offline_sync/db.py` (`batch(setup=)`) | `test_offline_sync_import_tool`, `test_offline_sync_db` | Covered on the fake Turso (first real run: KI-023) |
+| FR-078 | F-134 | `routes/pages.py`, `static/{offline-queue,offline-kinds,offline-pages,pwa-boot}.js`, `static/sw.js`, `static/manifest.json`, `templates/offline_sync/*`, `templates/layout.html` | `test_offline_sync_pwa`, `test_offline_sync_js_contract`, `test_offline_sync_browser`, `tests/js/offline_{queue_engine,kinds,sw}.js` | Covered (99 deliberate breakages caught); not yet run on PythonAnywhere or a real iPhone |
 | NFR-013 | F-135 | `tools/turso_import.py` (read-only source, no deletes, every row read back and compared, nothing printed) | `test_offline_sync_import_tool` | Covered (35 deliberate breakages caught) |
+| NFR-014 | F-134 | `static/offline-queue.js`, `static/sw.js`, `static/offline-kinds.js` | `tests/js/offline_queue_engine.js`, `tests/js/offline_sw.js`, `test_offline_sync_browser` | Covered |
 
 **Coverage summary (`INFERRED` from matrix):** strong on ledgers/tracking/booking/chronology;
 gaps in accounts UI, notifications, wipes, backups, GRN e2e, security-hook regression tests.
@@ -73,3 +75,4 @@ No coverage % measured (no tooling).
 | 2026-12-22 | Added FR-072..FR-074 and NFR-011 rows (offline-sync add-on) | AI agent (Arena) | CHG-0019 |
 | 2026-12-22 | FR-072 partial, FR-073/074 live-verified, added FR-075, FR-076, NFR-012 rows | AI agent (Arena) | CHG-0021 |
 | 2026-12-22 | Added FR-077 and NFR-013 rows (copy an SQLite backup into Turso) | AI agent (Arena) | CHG-0022 |
+| 2026-12-22 | FR-072 covered; added FR-078 and NFR-014 rows (device side of the offline add-on) | AI agent (Arena) | CHG-0023 |

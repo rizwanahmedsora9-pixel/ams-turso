@@ -65,7 +65,7 @@ Logger `offline_sync` (the normal app log). The token is never written. Lines ab
 
 | Level | Message (shortened) | What it means / what to do |
 |-------|---------------------|----------------------------|
-| WARNING | `Turso could not be used for a sync (<error type>: <plain text>)` | the phone got HTTP 503 `turso_unavailable` and keeps its queue; run `python tools/turso_check.py` |
+| WARNING | `Turso could not be used for a sync (<error type>: <plain text>)` | the device got HTTP 503 `turso_unavailable` and keeps its queue; run `python tools/turso_check.py` |
 | WARNING | `could not read the waiting list from Turso` | the entries are saved in Turso and are added on the next sync |
 | WARNING | `Turso refused the write / the read-back for <id>` | that one entry got `retry: true`; the others were saved |
 | WARNING | `could not record a verdict in Turso: ...` | one verdict could not be written (the others were); that entry stays `pending` in Turso and the next sync finds the ERP record again (no second record is made) |
@@ -73,7 +73,7 @@ Logger `offline_sync` (the normal app log). The token is never written. Lines ab
 | ERROR (with traceback) | `the ERP step failed for <id> (<kind>); it stays pending` | a bug or a data problem for ONE entry; it is retried on every sync (KI-020): fix the cause, nothing needs resending |
 | ERROR | `handler for <kind> gave an unusable answer` | a programming error in a handler |
 
-Finding things: a promise added from a phone has `offline ref <client_uuid>` and `typed on the phone at <time>` in the detail of its `CREATED` history row. A sync request that added nothing to the ERP leaves the generic audit row `http.post.offline_sync.offline_sync_receive`; one that added a promise leaves the promise's own history row instead.
+Finding things: a promise added from a device has `offline ref <client_uuid>` and `typed on the device at <time>` in the detail of its `CREATED` history row. A sync request that added nothing to the ERP leaves the generic audit row `http.post.offline_sync.offline_sync_receive`; one that added a promise leaves the promise's own history row instead.
 
 ## Change History (append-only)
 

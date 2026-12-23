@@ -1,6 +1,6 @@
 ---
 title: BRD and Business Rules
-doc_version: 1.0.2
+doc_version: 1.0.3
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -44,7 +44,8 @@ feature set; company defaults in `models/core.py:106–110`.
 | BR-018 | **Bill numbering**: `bill_counter` per namespace; manual numbers also accepted; collisions surfaced at `/bill_collision_resolution` | `models/sales.py:194`, `bill_verify.py` |
 | BR-019 | **Tracking modules never touch business DB**; backups merge, restores split | `app/services/tracking_db.py`, `app/__init__.py:78–92` |
 | BR-020 | **Login lock**: 5 failed attempts / 15 min per (IP, username) locks 15 min | `app/services/login_throttle.py:24–26` |
-| BR-021 | **Payment promise typed offline** (offline-sync add-on): only an admin can add it (as in the normal form); the due time is judged against the moment it was typed on the phone, so a promise that reaches the server after its due time is **accepted and shown overdue** (the normal form refuses a past time); a promise that was already late when typed is refused with a reason; a repeat send never adds a second promise | `blueprints/offline_sync/handlers/payment_promise.py`, ADR-0008 |
+| BR-021 | **Payment promise typed offline** (offline-sync add-on): only an admin can add it (as in the normal form); the due time is judged against the moment it was typed on the device, so a promise that reaches the server after its due time is **accepted and shown overdue** (the normal form refuses a past time); a promise that was already late when typed is refused with a reason; a repeat send never adds a second promise | `blueprints/offline_sync/handlers/payment_promise.py`, ADR-0008 |
+| BR-022 | **Amount of an offline payment promise:** read from typed text as whole paisa (`1250.50`, `1,250.50`, `1 250.50` and `1,25,000` are accepted; a comma or a space anywhere else is refused, never guessed); at least Rs 0.01 and at most **Rs 9,999,999,999,999.99** (`10**15 - 1` paisa). The ERP stores money in a floating-point column that is exact only up to 15 digits, so a larger amount could silently lose a paisa; it is refused with "The amount is too large (the most is Rs 9,999,999,999,999.99)." The browser form and the server apply the same rule (a generated cross-check runs both) | `blueprints/offline_sync/handlers/payment_promise.py`, `static/offline-kinds.js`, `tests/test_offline_sync_js_contract.py` |
 
 ## 3. Pricing & discount mechanics (VERIFIED structure; `INFERRED` intent)
 
@@ -81,3 +82,4 @@ Evidence: `direct_sale_draft` payload flow; `pending_bill.is_paid/is_void`;
 | 2026-12-10 | 20 business rules extracted from code + policy docs | AI agent (Arena) | CHG-0001 |
 | 2026-12-16 | Clarified return-aware cancellation and exact-lot revert (BR-007) | AI agent (Arena) | CHG-0010 |
 | 2026-12-22 | Added BR-021 (payment promise typed offline: late arrival is accepted and shown overdue) | AI agent (Arena) | CHG-0021 |
+| 2026-12-22 | Added BR-022 (amount rule of an offline payment promise, largest Rs 9,999,999,999,999.99) | AI agent (Arena) | CHG-0023 |

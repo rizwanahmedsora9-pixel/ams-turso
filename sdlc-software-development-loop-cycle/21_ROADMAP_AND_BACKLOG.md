@@ -1,6 +1,6 @@
 ---
 title: Roadmap and Backlog
-doc_version: 1.0.3
+doc_version: 1.0.4
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -46,7 +46,7 @@ timeline
 | BL-014 | Security headers review (CSP) w/ iframe tradeoff documented | C | SEC-007 |
 | BL-015 | Dependency CVE cadence (manual quarterly OK) | C | SEC-009 |
 | BL-016 | DONE 2026-12-22 (CHG-0021): Offline add-on step 4: `/api/sync` (upsert, dedup, `synced_uuids` / `conflicts` / `errors`) + ERP post step for payment promises | M | ADR-0007, ADR-0008 |
-| BL-017 | Offline add-on step 5: PWA layer (manifest, service worker, IndexedDB queue, `Online` / `Offline (Queued: N)` / `Syncing...` badge, Sync Now) | M | ADR-0007 |
+| BL-017 | DONE 2026-12-22 (CHG-0023): Offline add-on step 5: PWA layer (manifest, service worker, IndexedDB queue, `Online` / `Offline (Queued: N)` / `Syncing...` badge, Sync Now) | M | ADR-0007 |
 | BL-018 | Offline add-on step 6: PythonAnywhere checklist (commands, env vars, offline -> queue -> reconnect -> verify rows in Turso) | M | ADR-0007 |
 | BL-019 | Offline waves 2-4 (proposed; owner confirmed only the pilot): client payments + expenses; direct sales + bookings; deliveries + GRN + stock counts | C | ADR-0007 |
 | BL-020 | Decide what happens to old `posted` / `rejected` rows in Turso (cleanup routine; the inbox is outside the ERP backups) | S | SEC-011, SEC-013, R-016 |
@@ -67,3 +67,4 @@ Offline-entry add-on step 4 (2026-12-22, CHG-0021): `/api/sync` and the post ste
 | 2026-12-22 | Added BL-016..BL-019 (offline add-on steps 4-6 and later waves) | AI agent (Arena) | CHG-0019 |
 | 2026-12-22 | BL-016 done; added BL-020 (cleanup of Turso rows) and BL-021 (retry cap, admin view) | AI agent (Arena) | CHG-0021 |
 | 2026-12-22 | Added BL-022 (Turso as the ERP's main database, staged) | AI agent (Arena) | CHG-0022 |
+| 2026-12-22 | BL-017 done (offline add-on step 5, device side) | AI agent (Arena) | CHG-0023 |

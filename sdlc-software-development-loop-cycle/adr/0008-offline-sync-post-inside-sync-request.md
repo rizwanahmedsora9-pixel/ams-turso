@@ -1,6 +1,6 @@
 ---
 title: ADR-0008 — Offline entries are added to the ERP inside the sync request; a promise's due time is judged by when it was typed
-doc_version: 1.0.0
+doc_version: 1.0.1
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: accepted
@@ -8,6 +8,8 @@ update_triggers: offline-sync posting, handler contract, late-arrival rule or au
 ---
 
 # ADR-0008: Offline entries are added to the ERP inside the sync request
+
+> **Reading note (added in CHG-0023):** in this record "phone" means any device the staff use (a phone, a tablet or a computer): the queue is browser JavaScript, not a Flask part and not a separate app. The decision itself is unchanged.
 
 - **Date:** 2026-12-22
 - **Status:** Accepted (the owner answered the open questions of ADR-0007 on 2026-12-22: "post straight away, automatically" and "accept a late promise and show it overdue")
@@ -34,3 +36,4 @@ update_triggers: offline-sync posting, handler contract, late-arrival rule or au
 | Date | Change | By | Related CHANGELOG entry |
 |------|--------|----|-------------------------|
 | 2026-12-22 | Recorded inline posting, repeat-safety, the late-promise rule, the audit approach and the self-healing table (build step 4 of 6) | AI agent (Arena) | CHG-0021 |
+| 2026-12-22 | Reading note: "phone" means any device (wording only; the decision is unchanged) | AI agent (Arena) | CHG-0023 |

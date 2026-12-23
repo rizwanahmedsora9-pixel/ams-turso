@@ -95,7 +95,7 @@ Restore/import always **split** the tracking tables back to `ams_tracking.db`.
 
 ## 7. External store - Turso `sync_inbox` (offline-sync add-on, not an ERP table)
 
-The offline-entry add-on (`blueprints/offline_sync/`, ADR-0007) keeps ONE table at a Turso database reached over https (`TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN`): `sync_inbox`, 14 columns, defined in `blueprints/offline_sync/schema.py`. It is a delivery inbox for entries typed on phones (`pending` -> `posted` / `rejected`). It is **not** part of the 87 + 11 tables above, so it is deliberately **not** classified in `app/services/full_wipe.py` and is **not** in the backups. Column-by-column description: `sdlc-software-development-loop-cycle/08_DATA_MODEL_AND_DB.md` section 3a. Since build step 4 the table is written only by `blueprints/offline_sync/inbox.py` (one upsert for entries, one verdict update per entry) and creates itself if it is missing.
+The offline-entry add-on (`blueprints/offline_sync/`, ADR-0007) keeps ONE table at a Turso database reached over https (`TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN`): `sync_inbox`, 14 columns, defined in `blueprints/offline_sync/schema.py`. It is a delivery inbox for entries typed on devices (`pending` -> `posted` / `rejected`). It is **not** part of the 87 + 11 tables above, so it is deliberately **not** classified in `app/services/full_wipe.py` and is **not** in the backups. Column-by-column description: `sdlc-software-development-loop-cycle/08_DATA_MODEL_AND_DB.md` section 3a. Since build step 4 the table is written only by `blueprints/offline_sync/inbox.py` (one upsert for entries, one verdict update per entry) and creates itself if it is missing.
 
 ---
 

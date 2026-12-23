@@ -1,6 +1,6 @@
 ---
 title: Glossary
-doc_version: 1.0.2
+doc_version: 1.0.3
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -48,16 +48,22 @@ update_triggers: new domain term
 | **Recon basket** | `recon_basket` helper rows matching invoices during recon |
 | **Entry seq** | Monotonic per-document sequence (`entry_seq` column) |
 | **Idempotency key** | Client-generated key preventing duplicate money POSTs |
-| **Add-on (Offline Sync)** | The auto-loaded package `blueprints/offline_sync/`: offline entry on phones with a Turso inbox (ADR-0007) |
+| **Add-on (Offline Sync)** | The auto-loaded package `blueprints/offline_sync/`: offline entry on devices with a Turso inbox (ADR-0007) |
 | **Turso / libSQL** | Hosted SQLite-compatible database reached over https; used here only for the `sync_inbox` table |
 | **Hrana (HTTP v2 pipeline)** | Turso's JSON-over-HTTP protocol: `POST <url>/v2/pipeline` with a Bearer token; what `offline_sync/db.py` speaks |
-| **sync_inbox** | The one Turso table where phone entries wait (`pending` -> `posted` / `rejected`) before landing in the ERP; not an ERP table |
-| **client_uuid** | The phone's unique tag for one entry; `UNIQUE` in `sync_inbox`, so a repeat send never duplicates |
+| **sync_inbox** | The one Turso table where device entries wait (`pending` -> `posted` / `rejected`) before landing in the ERP; not an ERP table |
+| **client_uuid** | The device's unique tag for one entry; `UNIQUE` in `sync_inbox`, so a repeat send never duplicates |
 | **Dormant (add-on)** | Installed but doing nothing because no Turso settings exist |
 | **pending / posted / rejected** | The three states of an entry in `sync_inbox`: waiting for the ERP, added to the ERP (with its reference, e.g. `PP-000123`; locked), or refused by the ERP's rules (with the reason) |
 | **Post step** | The part of `POST /api/sync` that turns this user's waiting entries into ERP records (`posting.py`, one handler per kind in `handlers/`) |
-| **Typed time** | When an entry was last edited on the phone (`updated_at`); a late payment promise is judged by it, not by the arrival time |
-| **hello** | `GET /api/sync/hello`: tells the phone who is signed in and gives a fresh form token |
+| **Typed time** | When an entry was last edited on the device (`updated_at`); a late payment promise is judged by it, not by the arrival time |
+| **hello** | `GET /api/sync/hello`: tells the device who is signed in and gives a fresh form token |
+| **Device** | Whatever a person uses to open the ERP: a phone, a tablet or a computer. The add-on's queue lives in that device's browser, not in Flask and not in a separate app |
+| **Queue (waiting list, outbox)** | The entries typed on a device that the server has not confirmed yet, kept in the browser's IndexedDB (`ams-offline`). An entry is removed only when the server lists its id in `synced_uuids` |
+| **Service worker** | A small script the browser runs in the background of a site (`/sw.js`). Here it only keeps the add-on's own pages so they open with no signal; it never keeps ERP pages or data and it does not send entries |
+| **Shell** | The 13 addresses the service worker keeps: the three offline pages, nine scripts/style/icon files and the manifest |
+| **Build fingerprint** | A short hash of the shell's files, put on the first line of `/sw.js`; when a file changes the hash changes and devices fetch the new version |
+| **Offline hub** | `/offline`: the page a device shows when an ERP page cannot be reached; links to the promise form and the waiting list |
 
 ## Change History (append-only)
 
@@ -66,3 +72,4 @@ update_triggers: new domain term
 | 2026-12-10 | 34 terms defined | AI agent (Arena) | CHG-0001 |
 | 2026-12-22 | Added 6 terms for the offline-sync add-on | AI agent (Arena) | CHG-0019 |
 | 2026-12-22 | Added pending/posted/rejected, post step, typed time and hello | AI agent (Arena) | CHG-0021 |
+| 2026-12-22 | Added device, queue, service worker, shell, build fingerprint, offline hub | AI agent (Arena) | CHG-0023 |

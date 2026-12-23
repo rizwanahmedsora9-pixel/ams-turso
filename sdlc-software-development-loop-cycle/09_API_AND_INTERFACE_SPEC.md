@@ -1,6 +1,6 @@
 ---
 title: API and Interface Specification
-doc_version: 1.0.7
+doc_version: 1.0.8
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -12,7 +12,7 @@ update_triggers: endpoint/route/CLI/webhook/event contract change
 **666 URL rules** measured 2026-12-10 by booting `create_app()` and reading
 `app.url_map` (matches `../SDLC/05_API_ROUTES.md` count). This doc specifies the
 *contract families*; the exhaustive per-route inventory is `tools/urlmap.txt`
-(619 lines, generated) — regenerate after route changes (snippet in §6). On 2026-12-22 the app has **672** URL rules (the two offline-sync routes included, §7); `tools/urlmap.txt` (619 lines) was not regenerated in CHG-0021 and is out of date.
+(619 lines, generated) — regenerate after route changes (snippet in §6). On 2026-12-22 the app has **678** URL rules (the eight offline-sync routes included, §7); `tools/urlmap.txt` (619 lines) has not been regenerated since CHG-0021 and is out of date.
 
 ## 1. Interface surfaces
 
@@ -135,11 +135,11 @@ PY
 
 ## 7. Offline-sync add-on endpoints (ADR-0007, ADR-0008)
 
-Both live in the add-on blueprint `offline_sync` (empty URL prefix), always answer JSON and send `Cache-Control: no-store`. Without `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` the add-on is "not set up": `hello` still works and says `sync_enabled: false`, `POST /api/sync` answers 503.
+The two sync endpoints below live in the add-on blueprint `offline_sync` (empty URL prefix), always answer JSON and send `Cache-Control: no-store`. The device pages and files (build step 5) are listed after them. Without `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` the add-on is "not set up": `hello` still works and says `sync_enabled: false`, `POST /api/sync` answers 503.
 
 ### `GET /api/sync/hello`
 
-"Am I still signed in, and what is my fresh form token?" The phone calls it before a sync and after a failed token check. It does not touch Turso.
+"Am I still signed in, and what is my fresh form token?" The device calls it before a sync and after a failed token check. It does not touch Turso.
 
 | Case | Answer |
 |------|--------|
@@ -148,12 +148,12 @@ Both live in the add-on blueprint `offline_sync` (empty URL prefix), always answ
 
 ### `POST /api/sync`
 
-Needs the session cookie and the header `X-CSRF-Token` (value from `hello`). A rejected token is answered by the ERP itself with HTTP 400 `{"error": "Invalid or expired form token. ..."}` - that body has **no** `ok` or `code` key, so the phone treats a 400 without `synced_uuids` as "get a new token from `hello` and try once more". Read-only accounts get the ERP's own 403.
+Needs the session cookie and the header `X-CSRF-Token` (value from `hello`). A rejected token is answered by the ERP itself with HTTP 400 `{"error": "Invalid or expired form token. ..."}` - that body has **no** `ok` or `code` key, so the device treats a 400 without `synced_uuids` as "get a new token from `hello` and try once more". Read-only accounts get the ERP's own 403.
 
 Request (at most 25 entries and 256 KB per request; the same `client_uuid` twice in one request counts once, the later copy wins):
 
 ```json
-{"device_id": "phone-1",
+{"device_id": "web-3f2a9c1b",
  "records": [{"client_uuid": "6f1c...-4...", "entity_type": "payment_promise",
               "payload": {"party_name": "...", "party_type": "Supplier", "amount_minor": 125050,
                           "due_at": "2026-12-23T10:30", "note": ""},
@@ -161,13 +161,13 @@ Request (at most 25 entries and 256 KB per request; the same `client_uuid` twice
               "deleted_at": null}]}
 ```
 
-Times are UTC text `YYYY-MM-DDTHH:MM:SS.mmmZ`; `due_at` is Pakistan time like the normal form; money is whole paisa; a payload is at most 8 KB. Answer (HTTP 200 whenever the batch was looked at):
+Times are UTC text `YYYY-MM-DDTHH:MM:SS.mmmZ`; `due_at` is Pakistan time like the normal form; money is whole paisa, at least 1 and at most `10**15 - 1` (Rs 9,999,999,999,999.99; more is refused with "The amount is too large (the most is Rs 9,999,999,999,999.99).", BR-022); a payload is at most 8 KB; `device_id` is `web-` plus 8 hex digits, made once per browser. Answer (HTTP 200 whenever the batch was looked at):
 
 | Key | Meaning |
 |-----|---------|
 | `ok` | `true` |
 | `server_time` | the server's clock, same format |
-| `synced_uuids` | entries that are now safe in Turso: **the phone may remove exactly these from its queue** (a `rejected` entry is also listed: it is kept in Turso with its reason) |
+| `synced_uuids` | entries that are now safe in Turso: **the device may remove exactly these from its queue** (a `rejected` entry is also listed: it is kept in Turso with its reason) |
 | `conflicts` | `{client_uuid, code, message}`: the server's copy was kept. Codes: `not_yours`, `type_mismatch`, `already_posted` (the ERP's reference is in the message), `newer_on_server`, `same_time_different`, `not_applied` |
 | `errors` | `{client_uuid, code, message, retry}`: not saved. `retry: false` = fix the entry first (`invalid_record`, `unknown_type`, `payload_too_large`, `bad_time`, `clock_wrong`); `retry: true` = try again later (`turso_error`) |
 | `results` | the ERP's verdict per entry: `{client_uuid, status, posted_ref, note}`; `status` is `posted` (with the reference, e.g. `PP-000123`), `rejected` (with the reason in plain words) or `pending` (received; it is added on the next sync) |
@@ -176,13 +176,26 @@ Whole-request failures keep the same keys plus `ok: false`, `code` and `error`:
 
 | HTTP | `code` | Meaning |
 |------|--------|---------|
-| 401 | `not_signed_in` | sign in again; the queue stays on the phone |
+| 401 | `not_signed_in` | sign in again; the queue stays on the device |
 | 400 | `bad_request`, `too_many_records` | the body is not `{records: [...]}`, or more than 25 entries |
 | 413 | `too_large` | body over 256 KB |
 | 503 | `sync_not_configured` | the add-on has no Turso settings; every entry is in `errors` with `retry: true` |
 | 503 | `turso_unavailable` | Turso could not be reached or refused the call (no address, token or internal text is ever sent); every entry is in `errors` with `retry: true` |
 
-Behaviour worth knowing: the entry is saved in Turso first and added to the ERP in the same request; an ERP step that fails leaves it `pending` (it is retried on the next sync, even if the phone sends nothing new); sending an entry twice never adds a second ERP record; a promise typed in time but arriving after its due time is accepted and shown overdue (BR-021).
+Behaviour worth knowing: the entry is saved in Turso first and added to the ERP in the same request; an ERP step that fails leaves it `pending` (it is retried on the next sync, even if the device sends nothing new); sending an entry twice never adds a second ERP record; a promise typed in time but arriving after its due time is accepted and shown overdue (BR-021).
+
+### Device pages and files (build step 5)
+
+All are GET, need no login and carry no data (the same bytes for every visitor); who the person is, and what is waiting, lives only in the browser's own storage. Without the Turso settings every row except `/sw.js` answers 404, and `/sw.js` is a short script that removes the service worker and its copies from the browser.
+
+| Address | What it is | Caching |
+|---------|------------|---------|
+| `/sw.js` | the service worker, with its settings (build fingerprint, the 13 addresses to keep, the fallback page) on its first line; header `Service-Worker-Allowed: /` | `no-cache` |
+| `/manifest.json` | install description: name, colours, icons, `scope` `/`, `display: standalone`, two shortcuts | `public, max-age=3600` |
+| `/pwa/<file>` | one of 9 fixed files: `offline-queue.js`, `offline-kinds.js`, `pwa-boot.js`, `offline-pages.js`, `offline.css`, four icons; any other name is 404 (nothing else in `static/` can be read) | `public, max-age=31536000, immutable` when asked as `?v=<build>` (the layout does), else `no-cache` |
+| `/offline`, `/offline/promise`, `/offline/outbox` | the hub, the payment-promise form, the waiting list with the server's last 20 answers and Sync Now | `no-cache` |
+
+The service worker answers only GET requests for the same site: the 13 shell addresses come from its copy; any other page comes from the server and, only if the server cannot be reached, the `/offline` page replaces it; a POST, `/api/*`, `/static/*` and other sites are never touched. A new build fingerprint (a hash of those files) makes a browser install a new worker and delete the old copy.
 
 ## Change History (append-only)
 
@@ -195,3 +208,4 @@ Behaviour worth knowing: the entry is saved in Turso first and added to the ERP 
 | 2026-12-16 | Documented cancellation selection, effective allocation guard and revert contracts | AI agent (Arena) | CHG-0010 |
 | 2026-12-16 | Account payment `/data` endpoints return `%Y-%m-%dT%H:%M` in `date` | AI agent (Arena) | CHG-0011 |
 | 2026-12-22 | Documented `POST /api/sync` and `GET /api/sync/hello` (section 7); route count 672; urlmap.txt not regenerated | AI agent (Arena) | CHG-0021 |
+| 2026-12-22 | Documented the device pages and files (section 7), the amount limit; route count 678; sample `device_id` | AI agent (Arena) | CHG-0023 |
