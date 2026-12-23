@@ -118,7 +118,7 @@ def test_a_valid_entry_becomes_a_real_promise_with_its_history(admin):
     events = [(e.action, e.by_user) for e in row.events]
     assert events == [("CREATED", "SyncAdmin")]
     detail = row.events[0].detail
-    assert "offline ref 11111111-1111-4111-8111-111111111111" in detail and "typed on the phone at" in detail
+    assert "offline ref 11111111-1111-4111-8111-111111111111" in detail and "typed on the device at" in detail
 
 
 def test_an_urdu_name_and_note_survive(admin):
@@ -185,6 +185,8 @@ def test_only_an_admin_may_add_a_promise(clerk):
         ({"amount_minor": "100"}, "amount"),
         ({"amount_minor": None}, "amount"),
         ({"amount_minor": 2**53}, "amount"),
+        ({"amount_minor": 2**53 - 1}, "amount"),  # exact in JavaScript, but not in the ERP's own money column
+        ({"amount_minor": 10**15}, "amount"),
         ({"due_at": None}, "due"),
         ({"due_at": ""}, "due"),
         ({"due_at": "tomorrow"}, "due"),
@@ -205,10 +207,21 @@ def test_the_limits_are_inclusive_at_the_edges(admin):
         ("88888888-8888-4888-8888-888888888881", {"party_name": "x" * 160}),
         ("88888888-8888-4888-8888-888888888882", {"note": "n" * 500}),
         ("88888888-8888-4888-8888-888888888883", {"amount_minor": 1}),
-        ("88888888-8888-4888-8888-888888888884", {"amount_minor": 2**53 - 1}),
+        ("88888888-8888-4888-8888-888888888884", {"amount_minor": 10**15 - 1}),
         ("88888888-8888-4888-8888-888888888885", {"party_type": "Party"}),
     ):
         assert isinstance(handler.post(entry(uuid, **change), admin), Posted), change
+
+
+def test_every_amount_the_handler_accepts_comes_back_from_the_erp_to_the_exact_paisa(admin):
+    """The ERP keeps money in a floating-point column: past 15 digits a paisa is lost.  The handler's limit keeps every accepted amount exact."""
+    from models import PaymentPromise
+
+    amounts = [1, 2, 99, 100, 101, 7, 12345, 125050, 10**9 + 7, 123456789012, 98765432109876, 999999999999998, 10**15 - 1]
+    for i, minor in enumerate(amounts):
+        assert isinstance(handler.post(entry("aaaaaaaa-aaaa-4aaa-8aaa-%012d" % i, amount_minor=minor), admin), Posted), minor
+        saved = PaymentPromise.query.order_by(PaymentPromise.id.desc()).first()
+        assert int(saved.amount * 100) == minor, f"{minor} paisa came back as {saved.amount}"
 
 
 def test_a_payload_that_is_not_an_object_is_rejected(admin):
@@ -229,7 +242,7 @@ def test_a_promise_that_was_on_time_when_typed_is_accepted_and_shows_as_overdue(
     row = PaymentPromise.query.get(int(result.ref[3:]))
     assert row.due_at == datetime(2026, 12, 22, 10, 30)
     assert serialize(row, datetime(2026, 12, 22, 11, 0))["overdue"] is True
-    assert "typed on the phone at 2026-12-22 10:00" in row.events[0].detail
+    assert "typed on the device at 2026-12-22 10:00" in row.events[0].detail
 
 
 def test_a_promise_already_late_when_typed_is_refused(admin, monkeypatch):

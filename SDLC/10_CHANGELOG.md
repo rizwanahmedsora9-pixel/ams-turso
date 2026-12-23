@@ -1,6 +1,6 @@
 # 10 · Master Change Log (APPEND-ONLY)
 
-> Last updated: 2026-12-22 · Doc version: 1.0.5
+> Last updated: 2026-12-22 · Doc version: 1.0.6
 
 > **LIVING DOCUMENT — APPEND ONLY.** Every change to the app adds one entry
 > at the **bottom** of the active section. Never edit or delete old entries.
@@ -48,3 +48,4 @@
 2026-12-22 · Offline-entry add-on step 3 follow-up: tools/turso_check.py asks for the Turso address and token in hidden prompts instead of export/read command lines (a token pasted into the wrong place was shown outside the console); plainer settings messages; test inventory 191 -> 227; runbook section 10 rewritten with a token-leak procedure; no ERP table, route or page added · CHG-0020 / ADR-0007 / arena/5136e26e-ams-turso · 07_TESTING_QA.md, 09_OPERATIONS_RUNBOOK.md
 2026-12-22 · Offline-entry add-on step 4 of 6: POST /api/sync and GET /api/sync/hello, and the step that adds waiting entries to the ERP inside the same request (pilot: payment promise; a promise that arrives after its due time is accepted and shown overdue); 422 offline-sync tests (the Turso check tool gained a sixth step that tries the sync commands); no ERP table and no core file changed · CHG-0021 / ADR-0008 / arena/5136e26e-ams-turso · 03_ARCHITECTURE_DESIGN.md, 04_DATABASE_DESIGN.md, 05_API_ROUTES.md, 07_TESTING_QA.md, 08_SECURITY_ACCESS.md, 09_OPERATIONS_RUNBOOK.md
 2026-12-22 · Offline-entry add-on, stage 1 of the owner's choice to make Turso the ERP's main database: tools/turso_import.py copies an SQLite backup into a NEW, EMPTY Turso database (hidden prompts for the address and token; reads the file read-only; rehearses its commands on test tables; copies tables, rows, indexes, views, triggers and id counters; then proves the copy by reading every row back and comparing it value by value); TursoClient.batch() gained an optional setup list; the ERP itself is unchanged and still uses its own SQLite file (ADR-0007 stands) · CHG-0022 / BL-022 / arena/5136e26e-ams-turso · SDLC/07_TESTING_QA.md, SDLC/08_SECURITY_ACCESS.md, SDLC/09_OPERATIONS_RUNBOOK.md
+2026-12-22 · Offline-entry add-on step 5 of 6: the device side (offline pages, service worker, install manifest, the browser queue that sends by itself and on Sync Now, the Online / Offline (Queued: N) / Syncing... badge); amount limit Rs 9,999,999,999,999.99; one core file touched (templates/layout.html, 2 include lines); 560 offline-sync tests · CHG-0023 / arena/5136e26e-ams-turso · SDLC/03, 05, 07, 08, 09

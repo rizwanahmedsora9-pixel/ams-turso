@@ -1,14 +1,14 @@
-"""Pilot handler: a payment promise typed on a phone becomes a real ERP promise.
+"""Pilot handler: a payment promise typed on a device becomes a real ERP promise.
 
 It follows the ERP's OWN rules (``blueprints/payment_promises.py``): only an
 admin may add a promise, the same limits on the name, the note and the amount,
 the same "created" entry in the promise's history.  It does not change them.
 
-What the phone sends in ``payload``:
+What the device sends in ``payload``:
 
     party_name    text, 1-160 characters
     party_type    "Supplier" or "Party"
-    amount_minor  a whole number of paisa, more than 0   (125050 = Rs 1,250.50)
+    amount_minor  a whole number of paisa, 1 to 10**15 - 1   (125050 = Rs 1,250.50)
     due_at        "2026-12-23T10:30"  Pakistan time, like the normal form
     note          text, up to 500 characters (may be empty)
 
@@ -16,10 +16,10 @@ One deliberate difference from the normal form.  The normal form refuses a due
 time that is already past.  A promise typed offline can reach the server after
 its due time has passed (typed at 10:00 for 10:30, synced at 11:00), and the
 person's work must not be thrown away.  So the due time is judged against the
-moment it was typed on the phone, not against the moment it arrived; a promise
+moment it was typed on the device, not against the moment it arrived; a promise
 that is already late when it arrives is simply shown as overdue.
 
-Sending twice never makes two promises: the phone's id is written into the
+Sending twice never makes two promises: the device's entry id is written into the
 promise's history in the SAME save, and is looked up first.
 """
 from __future__ import annotations
@@ -31,11 +31,14 @@ from .base import Posted, Rejected
 PARTY_TYPES = ("Supplier", "Party")
 MAX_NAME = 160
 MAX_NOTE = 500
-MAX_AMOUNT_MINOR = 2**53 - 1  # the largest whole number a phone's JavaScript keeps exact (= Rs 90 trillion)
+# The most the add-on takes: Rs 9,999,999,999,999.99.  Up to here a paisa is exact everywhere it passes: the
+# browser's JavaScript numbers, this check, and the ERP's own money column (a floating-point column, which is
+# only exact up to 15 digits).  Beyond it one paisa could silently change, so such an amount is refused instead.
+MAX_AMOUNT_MINOR = 10**15 - 1
 
 
 def marker(client_uuid: str) -> str:
-    """The text that ties an ERP promise to the phone entry it came from."""
+    """The text that ties an ERP promise to the device entry it came from."""
     return f"offline ref {client_uuid}"
 
 
@@ -44,7 +47,7 @@ def number(promise_id: int) -> str:
 
 
 def _typed_at_pakistan(entry, now_pk, pk_tz):
-    """When the phone user last edited the entry, in Pakistan time, never later than 'now'."""
+    """When the person last edited the entry on the device, in Pakistan time, never later than 'now'."""
     typed = datetime.strptime(entry.updated_at, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
     typed_pk = typed.astimezone(pk_tz).replace(tzinfo=None)
     return min(typed_pk, now_pk)
@@ -85,8 +88,10 @@ def post(entry, user):
     if note is None or len(note) > MAX_NOTE:
         return Rejected(f"The note can be up to {MAX_NOTE} characters.")
     minor = data.get("amount_minor")
-    if isinstance(minor, bool) or not isinstance(minor, int) or not 1 <= minor <= MAX_AMOUNT_MINOR:
+    if isinstance(minor, bool) or not isinstance(minor, int) or minor < 1:
         return Rejected("The amount must be more than zero, with at most 2 decimals.")
+    if minor > MAX_AMOUNT_MINOR:
+        return Rejected("The amount is too large (the most is Rs 9,999,999,999,999.99).")
     amount = (Decimal(minor) / Decimal(100)).quantize(Decimal("0.01"))
 
     due_text = data.get("due_at")
@@ -109,7 +114,7 @@ def post(entry, user):
     log(
         row,
         "CREATED",
-        f"Promised for {due.isoformat(timespec='minutes')}; typed on the phone at "
+        f"Promised for {due.isoformat(timespec='minutes')}; typed on the device at "
         f"{typed_at.isoformat(sep=' ', timespec='minutes')}; {marker(entry.client_uuid)}",
     )
     db.session.commit()

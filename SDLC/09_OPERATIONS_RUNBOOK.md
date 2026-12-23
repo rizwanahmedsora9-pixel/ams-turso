@@ -133,7 +133,7 @@ source <your virtualenv>/bin/activate     # a virtualenv with flask and requests
 python tools/turso_check.py
 ```
 
-It asks for two things, one after the other, in **hidden prompts** (what you paste shows nowhere, is not kept in the console history and is not saved): the database **address** (starts with `libsql://`) and the **token**. If `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are already set in the console it asks for nothing and says so (clear old ones with `unset TURSO_DATABASE_URL TURSO_AUTH_TOKEN`). It has six steps: settings, connection, the table, one written and read-back test row, **the commands the phone sync uses** (save, send twice, newer edit, older edit, "already in the ERP" lock, 25 entries in one request; since build step 4), and removing the test rows. It ends with `PASS` (exit code 0) or `FAIL - stopped at step N of 6` with the reason in plain words. A stop at step 5 means one of the sync commands did not work on that Turso database: it is a fault in the code, not in your account, and the output says what Turso answered. The token is never printed (only its length). For the web app the same two variables are set in the PythonAnywhere WSGI file.
+It asks for two things, one after the other, in **hidden prompts** (what you paste shows nowhere, is not kept in the console history and is not saved): the database **address** (starts with `libsql://`) and the **token**. If `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are already set in the console it asks for nothing and says so (clear old ones with `unset TURSO_DATABASE_URL TURSO_AUTH_TOKEN`). It has six steps: settings, connection, the table, one written and read-back test row, **the commands the device sync uses** (save, send twice, newer edit, older edit, "already in the ERP" lock, 25 entries in one request; since build step 4), and removing the test rows. It ends with `PASS` (exit code 0) or `FAIL - stopped at step N of 6` with the reason in plain words. A stop at step 5 means one of the sync commands did not work on that Turso database: it is a fault in the code, not in your account, and the output says what Turso answered. The token is never printed (only its length). For the web app the same two variables are set in the PythonAnywhere WSGI file.
 
 ### If the token was shown or pasted somewhere
 
@@ -146,14 +146,26 @@ Then run the check again.
 
 ### What a sync does, and what to check when it seems stuck (build step 4)
 
-A phone sends its waiting entries to `POST /api/sync`. In ONE request the server checks them, saves them in Turso, adds them to the ERP (a payment promise becomes a real promise) and answers with what happened to each one. Nothing runs in the background, so an entry only moves when some phone syncs.
+A device sends its waiting entries to `POST /api/sync`. In ONE request the server checks them, saves them in Turso, adds them to the ERP (a payment promise becomes a real promise) and answers with what happened to each one. Nothing runs in the background, so an entry only moves when some device syncs.
 
 * **HTTP 503 `sync_not_configured`:** the web app has no `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` (set them in the PythonAnywhere WSGI file, then Reload on the Web tab).
-* **HTTP 503 `turso_unavailable`:** Turso could not be reached or refused the token. Run the check above; the phones keep their entries meanwhile.
+* **HTTP 503 `turso_unavailable`:** Turso could not be reached or refused the token. Run the check above; the devices keep their entries meanwhile.
 * **An entry shows "received, will be added on the next sync":** the ERP step failed for that entry (the error and its id are in the app log, logger `offline_sync`); nothing needs resending, it is retried on every sync.
-* **Find the promise a phone entry became:** open the promise's history; the `CREATED` row says `offline ref <id>` and `typed on the phone at <time>`.
+* **Find the promise a device entry became:** open the promise's history; the `CREATED` row says `offline ref <id>` and `typed on the device at <time>`.
 * **A promise shows as overdue the moment it appears:** expected, if it reached the server after its due time (business rule BR-021).
 * More log lines and meanings: `sdlc-software-development-loop-cycle/16_OBSERVABILITY_AND_OPERATIONS.md` section 6.
+
+### The device side (build step 5): what staff see, and how to look inside
+
+Only when the Turso settings are set (otherwise the pages answer 404 and nothing is loaded). A person signs in to the ERP once **with a signal**; from then on that device knows who they are and the add-on's pages open with no signal.
+
+* `/offline` (the hub), `/offline/promise` (add a payment promise: name, type, amount in rupees, due time in Pakistan time, note) and `/offline/outbox` (what waits on this device, what needs fixing, the server's last 20 answers, **Sync Now**). A small badge at the bottom-right of every ERP page says `Online`, `Offline (Queued: N)` or `Syncing...`; tapping its words opens the hub.
+* **Install:** Android Chrome menu > Install app; iPhone/iPad Safari Share > Add to Home Screen; computer Chrome/Edge: the install icon in the address bar (the hub also has an install button where the browser allows it).
+* **Try it on a computer (Chrome):** sign in; open `/offline`; press F12 > Application > Service workers (it should say activated); tick **Offline** and reload: the hub still opens; add a promise at `/offline/promise`: the badge reads `Offline (Queued: 1)`; untick Offline: the badge shows `Syncing...` and then `Online`, and the outbox lists `Added to the ERP as PP-000123.` under the server's answers (the promise exists in the Payment Promises board). Open the promise's history to see `offline ref <id>`.
+* **An entry says "Needs fixing":** the server kept its own copy (a conflict) or refused the entry's form; open it in the outbox, change it and save: it is queued again. A promise the ERP refuses (for example an amount above the limit) is kept with its reason so it can be corrected.
+* **Start a device from scratch:** clear the site's data in the browser. **This deletes entries that have not been sent**, so look at the badge first.
+* **New version:** after an upload and Reload on the Web tab, each device fetches the changed files on its next visit (the build fingerprint on the first line of `/sw.js` changes); the hub shows the build number.
+* **iPhone/iPad:** entries leave only while the app is open (no background sync on iOS; KI-025). Tell staff to open the app after they regain a signal.
 
 ### Copy an old backup into Turso (`tools/turso_import.py`)
 
@@ -184,3 +196,4 @@ What the six steps do: 1 reads the file (read-only, the file is never changed); 
 - 2026-12-22 · Offline-entry add-on step 3 follow-up: tools/turso_check.py asks for the Turso address and token in hidden prompts instead of export/read command lines (a token pasted into the wrong place was shown outside the console); plainer settings messages; test inventory 191 -> 227; runbook section 10 rewritten with a token-leak procedure; no ERP table, route or page added · CHG-0020 / ADR-0007 / arena/5136e26e-ams-turso · 07_TESTING_QA.md, 09_OPERATIONS_RUNBOOK.md
 - 2026-12-22 · Offline-entry add-on step 4 of 6: POST /api/sync and GET /api/sync/hello, and the step that adds waiting entries to the ERP inside the same request (pilot: payment promise; a promise that arrives after its due time is accepted and shown overdue); 422 offline-sync tests (the Turso check tool gained a sixth step that tries the sync commands); no ERP table and no core file changed · CHG-0021 / ADR-0008 / arena/5136e26e-ams-turso · 03_ARCHITECTURE_DESIGN.md, 04_DATABASE_DESIGN.md, 05_API_ROUTES.md, 07_TESTING_QA.md, 08_SECURITY_ACCESS.md, 09_OPERATIONS_RUNBOOK.md
 - 2026-12-22 · Offline-entry add-on, stage 1 of the owner's choice to make Turso the ERP's main database: tools/turso_import.py copies an SQLite backup into a NEW, EMPTY Turso database (hidden prompts for the address and token; reads the file read-only; rehearses its commands on test tables; copies tables, rows, indexes, views, triggers and id counters; then proves the copy by reading every row back and comparing it value by value); TursoClient.batch() gained an optional setup list; the ERP itself is unchanged and still uses its own SQLite file (ADR-0007 stands) · CHG-0022 / BL-022 / arena/5136e26e-ams-turso; runbook section 10 gained "Copy an old backup into Turso"
+- 2026-12-22 · Offline-entry add-on step 5 of 6: runbook gained "The device side" (what staff see, installing, trying it with the browser's offline switch, an entry that needs fixing, starting a device from scratch, new versions) · CHG-0023 / arena/5136e26e-ams-turso · 09_OPERATIONS_RUNBOOK.md

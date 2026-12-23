@@ -584,7 +584,7 @@ def test_a_command_turso_refuses_stops_at_step_5_and_says_what_turso_said(fake, 
     code, text = run_tool(turso_env(fake))
     assert code == 1
     assert "stopped at step 5 of 6" in text
-    assert "Turso refused one of the commands the phone sync uses" in text
+    assert "Turso refused one of the commands the offline sync uses" in text
     assert "no such table" in text and "the fix is in my code" in text
     assert TOKEN not in text
     assert rows(fake) == []  # the test rows are removed even so

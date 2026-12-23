@@ -19,7 +19,7 @@ What it does, in order:
     2  connects to Turso and says hello
     3  creates the table "sync_inbox" if it is not there yet  <- the ONLY lasting change
     4  writes one marked test row and reads it back
-    5  tries the commands the phone sync uses (save, send twice, newer edit, older edit,
+    5  tries the commands the offline sync uses (save, send twice, newer edit, older edit,
        "already in the ERP" lock, 25 entries at once) on marked test rows
     6  deletes the test rows again
 
@@ -295,7 +295,7 @@ def _try_sync_commands(client) -> str:
         for answer in answers:
             if answer.kind == "error":
                 raise Failed(
-                    "Turso refused one of the commands the phone sync uses (saving an entry).",
+                    "Turso refused one of the commands the offline sync uses (saving an entry).",
                     f"Turso said: {answer.detail or 'no reason given'}\n"
                     "Nothing is wrong with your account: the fix is in my code. Please send me this whole output.",
                 )

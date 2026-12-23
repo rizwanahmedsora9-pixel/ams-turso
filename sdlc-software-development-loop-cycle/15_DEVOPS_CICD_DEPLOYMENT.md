@@ -1,6 +1,6 @@
 ---
 title: DevOps, CI/CD and Deployment
-doc_version: 1.0.4
+doc_version: 1.0.5
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -44,7 +44,7 @@ import commit (`1f1fb90 Merge pull request #43`).
 | Copy a backup into Turso | `python tools/turso_import.py "<file>"` (PythonAnywhere console or any computer, venv on; hidden prompts for the address and token; always a NEW, EMPTY Turso database in region AWS us-east-1; `--dry-run` first; runbook `SDLC/09` section 10) | once, when the owner chooses |
 
 Web process deliberately runs **no background workers** (`wsgi.py:24–33`).
-The offline-sync add-on keeps that rule: no threads; each Turso call is one short https request (build step 6 gives the full PythonAnywhere checklist). Since build step 4 the add-on has two routes (`/api/sync`, `/api/sync/hello`); until `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are set in the PythonAnywhere WSGI file they answer HTTP 503 `sync_not_configured`, and the first deploy of the add-on needs `pip install -r requirements.txt` (adds `requests`, CHG-0019).
+The offline-sync add-on keeps that rule: no threads; each Turso call is one short https request (build step 6 gives the full PythonAnywhere checklist). Since build step 4 the add-on has two sync routes (`/api/sync`, `/api/sync/hello`) and since step 5 six device routes (`/sw.js`, `/manifest.json`, `/pwa/<file>`, `/offline`, `/offline/promise`, `/offline/outbox`); until `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are set in the PythonAnywhere WSGI file the sync routes answer HTTP 503 `sync_not_configured`, the device routes answer 404 (`/sw.js` becomes a script that removes the service worker) and the layout loads none of the offline scripts; after an upload and a Reload the changed files give a new build fingerprint, so devices fetch the new version on their next visit; and the first deploy of the add-on needs `pip install -r requirements.txt` (adds `requests`, CHG-0019).
 
 ## 4. Database migrations in deploy
 
@@ -85,3 +85,4 @@ Ops detail lives in [16_OBSERVABILITY](16_OBSERVABILITY_AND_OPERATIONS.md) and r
 | 2026-12-22 | Turso check now asks for its settings itself (no export/read command lines) | AI agent (Arena) | CHG-0020 |
 | 2026-12-22 | Deploy note: the add-on's routes answer 503 until the Turso settings exist | AI agent (Arena) | CHG-0021 |
 | 2026-12-22 | Added tools/turso_import.py to the runtime processes | AI agent (Arena) | CHG-0022 |
+| 2026-12-22 | Deploy note: the device routes answer 404 until the Turso settings exist; a Reload gives devices the new version | AI agent (Arena) | CHG-0023 |

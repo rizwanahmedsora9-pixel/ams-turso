@@ -1,6 +1,6 @@
 ---
 title: Feature Catalog
-doc_version: 1.0.6
+doc_version: 1.0.7
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -155,7 +155,7 @@ Full route list: [09_API_AND_INTERFACE_SPEC.md](09_API_AND_INTERFACE_SPEC.md) an
 | F-131 | UI theme API | ACTIVE | `/api/ui/theme` | `app/blueprints/api.py:19` |
 | F-132 | Public uploads serving | ACTIVE | `/uploads/<path:filename>` | `app/blueprints/misc/extra.py:109` |
 | F-133 | Unpaid export / fix system issues / dummy data | ACTIVE | `/export_unpaid_transactions`, `/fix_system_issues`, `/generate_dummy_data` | `app/blueprints/misc/extra.py` |
-| F-134 | Offline entry + Turso inbox add-on (pilot: payment promise) | PARTIAL - build step 4 of 6: connection layer (live check passed), `sync_inbox`, the receiving side (`POST /api/sync`, the post step into the ERP, the pilot payment-promise handler) and `tools/turso_check.py`; no phone-side pages yet (steps 5-6); without Turso settings the routes answer 503 and nothing else changes | `POST /api/sync`, `GET /api/sync/hello` (planned: `/sw.js`, `/offline*`) | `blueprints/offline_sync/*`, `tools/turso_check.py`, `tests/test_offline_sync_*.py`, ADR-0007, ADR-0008 |
+| F-134 | Offline entry + Turso inbox add-on (pilot: payment promise) | PARTIAL - build step 5 of 6: connection layer (live check passed), `sync_inbox`, the receiving side (`POST /api/sync`, the post step into the ERP, the pilot payment-promise handler), `tools/turso_check.py` and now the device side: install manifest, service worker (a fixed shell of 13 addresses, never ERP pages or data), the offline hub, the payment-promise form and the outbox, the browser queue that sends by itself and on Sync Now, the `Online` / `Offline (Queued: N)` / `Syncing...` badge. Step 6 (the PythonAnywhere checklist and the owner's live run) is still to do. Without Turso settings the sync route answers 503, the other add-on addresses answer 404 and the layout loads none of the scripts | `POST /api/sync`, `GET /api/sync/hello`, `/sw.js`, `/manifest.json`, `/pwa/<file>`, `/offline`, `/offline/promise`, `/offline/outbox` | `blueprints/offline_sync/*`, `templates/layout.html` (2 include lines), `tools/turso_check.py`, `tools/make_pwa_icons.py`, `tests/test_offline_sync_*.py`, `tests/js/offline_*.js`, ADR-0007, ADR-0008 |
 | F-135 | Copy an SQLite backup into a NEW Turso database (`tools/turso_import.py`) - stage 1 of the owner's choice to make Turso the ERP's main database | PARTIAL - the copy tool only (proven on the in-process fake Turso with a copy of the real backup; the first real run is the owner's, KI-023); the ERP still reads and writes its own SQLite file | command line only: `python tools/turso_import.py "<file>" [--dry-run] [--only a,b] [--skip a,b] [--quick]` | `tools/turso_import.py`, `blueprints/offline_sync/db.py` (`batch(setup=)`), `tests/test_offline_sync_import_tool.py`, BL-022 |
 
 ## Cross-cutting (not routes)
@@ -180,3 +180,4 @@ Full route list: [09_API_AND_INTERFACE_SPEC.md](09_API_AND_INTERFACE_SPEC.md) an
 | 2026-12-22 | Added F-134 offline entry + Turso inbox add-on (PARTIAL, step 3 of 6) | AI agent (Arena) | CHG-0019 |
 | 2026-12-22 | F-134: build step 4 of 6 (receiving routes, post step, pilot handler) | AI agent (Arena) | CHG-0021 |
 | 2026-12-22 | Added F-135 copy an SQLite backup into a new Turso database (PARTIAL: stage 1 of BL-022) | AI agent (Arena) | CHG-0022 |
+| 2026-12-22 | F-134: build step 5 of 6 (device side: pages, service worker, manifest, browser queue, badge) | AI agent (Arena) | CHG-0023 |

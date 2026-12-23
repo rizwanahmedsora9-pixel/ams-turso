@@ -1,14 +1,14 @@
 # 05 · API & Routes (interface surface)
 
-> Last updated: 2026-12-22 · Doc version: 1.0.4
+> Last updated: 2026-12-22 · Doc version: 1.0.5
 
 > **LIVING DOCUMENT** — see [README THE RULE](README.md).
 > **New route → count it here** (regenerate the inventory with the snippet at
 > the bottom and update the table).
 
-## 1. Inventory (measured 2026-12-18, v6.0; 672 routes on 2026-12-22 after the two offline-sync routes)
+## 1. Inventory (measured 2026-12-18, v6.0; 678 routes on 2026-12-22 after the eight offline-sync routes)
 
-**Total: 672 routes** across 21 endpoint groups.
+**Total: 678 routes** across 21 endpoint groups.
 
 | Endpoint group | Routes | Covers |
 |---|---:|---|
@@ -31,7 +31,7 @@
 | legacy_migration | 7 | old-database migration wizard |
 | admin | 4 | accounts-domain wipe, ERP consistency rebuild |
 | data_lab | 4 | CSV basket corrections |
-| offline_sync | 2 | add-on (ADR-0007, ADR-0008): `POST /api/sync`, `GET /api/sync/hello` |
+| offline_sync | 8 | add-on (ADR-0007, ADR-0008): `POST /api/sync`, `GET /api/sync/hello`, and the device side `/sw.js`, `/manifest.json`, `/pwa/<file>`, `/offline`, `/offline/promise`, `/offline/outbox` |
 | core | 1 | core index |
 
 ## 2. Key public/JSON contracts
@@ -82,3 +82,4 @@ print(len(rules))
 - 2026-12-16 · Accounts client/supplier payment `/data` endpoints return `%Y-%m-%dT%H:%M` in `date` to prevent edit timestamp truncation · arena/7a7f08c8-amsv6 — CHG-0011 · 05_API_ROUTES.md
 2026-12-18 · Export All Tables (CSV ZIP) feature: Import/Export Center card opens a full table list (every main+tracking table with live row counts), select/select-all checkboxes, then one in-memory .zip download with one UTF-8 .csv per table (tracking/ subfolder) plus _manifest.csv; read-only, stdlib-only, admin-gated, endpoints added to ENDPOINT_PERMISSION_MAP, 4 new tests (suite 297 passed) · arena/adae997a-amsv6 · 05_API_ROUTES.md, 06_UX_UI_FLOWS.md
 - 2026-12-22 · Offline-entry add-on step 4 of 6: POST /api/sync and GET /api/sync/hello, and the step that adds waiting entries to the ERP inside the same request (pilot: payment promise; a promise that arrives after its due time is accepted and shown overdue); 422 offline-sync tests (the Turso check tool gained a sixth step that tries the sync commands); no ERP table and no core file changed · CHG-0021 / ADR-0008 / arena/5136e26e-ams-turso · 03_ARCHITECTURE_DESIGN.md, 04_DATABASE_DESIGN.md, 05_API_ROUTES.md, 07_TESTING_QA.md, 08_SECURITY_ACCESS.md, 09_OPERATIONS_RUNBOOK.md
+- 2026-12-22 · Offline-entry add-on step 5 of 6: six device routes (/sw.js, /manifest.json, /pwa/<file>, /offline, /offline/promise, /offline/outbox); 678 routes in all · CHG-0023 / arena/5136e26e-ams-turso · 05_API_ROUTES.md

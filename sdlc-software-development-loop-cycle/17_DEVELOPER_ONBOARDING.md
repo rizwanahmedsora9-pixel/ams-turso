@@ -1,6 +1,6 @@
 ---
 title: Developer Onboarding
-doc_version: 1.0.2
+doc_version: 1.0.3
 last_updated: 2026-12-22
 owner: UNVERIFIED
 status: living
@@ -50,7 +50,7 @@ Optional extras: `requirements-pdf.txt` (PDF receipts), `-crypto` (encrypted bac
 ```
 app/                 framework side: create_app, hooks, blueprints (11 groups), services (96), migrations
 blueprints/          auto-discovered feature packs (tasker, accounts, import_export, …)
-blueprints/offline_sync/  offline-entry + Turso add-on (dormant unless TURSO_* env vars are set; ADR-0007, ADR-0008). routes/ = /api/sync; inbox.py = every sync_inbox statement; posting.py + handlers/ = turning entries into ERP records (one file per kind)
+blueprints/offline_sync/  offline-entry + Turso add-on (dormant unless TURSO_* env vars are set; ADR-0007, ADR-0008). routes/sync_api.py = /api/sync; routes/pages.py = the device pages (/sw.js, /manifest.json, /pwa/<file>, /offline*); inbox.py = every sync_inbox statement; posting.py + handlers/ = turning entries into ERP records (one file per kind); static/ = the browser scripts (queue, form rules, page script, badge, service worker), manifest, style sheet and icons (tools/make_pwa_icons.py draws them); templates/offline_sync/ = the two layout includes; tests/js/offline_*.js = their node checks
 models/              SQLAlchemy models (2 binds) — 18 files
 utils/               audit, money, module_loader, pkg_wire, sessions, …
 full_db_sync/        stdlib snapshot engine (.amsdb)
@@ -87,3 +87,4 @@ FIXES-*.md, *_PLAN.md, DEPLOY_*.md      root-level working docs (evidence source
 | 2026-12-10 | Onboarding guide written; commands verified in session | AI agent (Arena) | CHG-0001 |
 | 2026-12-22 | Folder guide lists blueprints/offline_sync/ | AI agent (Arena) | CHG-0019 |
 | 2026-12-22 | Folder guide: offline_sync routes, inbox, posting and handlers | AI agent (Arena) | CHG-0021 |
+| 2026-12-22 | Folder guide: offline_sync device side (pages, static, templates, tests/js) | AI agent (Arena) | CHG-0023 |

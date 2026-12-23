@@ -1,6 +1,6 @@
 ---
 title: Product Requirements Document (reverse-engineered)
-doc_version: 1.0.2
+doc_version: 1.0.3
 last_updated: 2026-12-22
 owner: UNVERIFIED (shop owner = de facto product owner, INFERRED)
 status: living
@@ -60,7 +60,7 @@ activity; sidebar customization; Urdu bilingual receipts/ledgers. `VERIFIED`
 Google OAuth columns exist in `settings` but no active flow (`UNVERIFIED:` intent);
 module_template feature pack disabled (`utils/module_loader.py:52`).
 
-**In progress (add-on, not yet user-visible):** offline entry on phones with a Turso delivery inbox; pilot = payment promise (ADR-0007, F-134). Build step 4 of 6 is done: the connection layer (its live check on PythonAnywhere passed on 2026-12-22), the table definition and the receiving side (`POST /api/sync` adds waiting entries to the ERP as real payment promises). The phone side (service worker, queue, badges) is step 5, so nothing is visible to staff yet.
+**In progress (add-on, built but not switched on yet):** offline entry on devices with a Turso delivery inbox; pilot = payment promise (ADR-0007, F-134). Build steps 3-5 of 6 are done: the connection layer (its live check on PythonAnywhere passed on 2026-12-22), the table definition, the receiving side (`POST /api/sync` adds waiting entries to the ERP as real payment promises) and the device side (offline pages, service worker, install manifest, the queue in the browser, the status badge). Nothing is visible to staff until the owner sets the Turso variables on PythonAnywhere and tries it (step 6, the checklist).
 
 ## 5. Features (summary — full catalog in 04_FEATURE_CATALOG.md)
 
@@ -78,7 +78,8 @@ Key user stories with acceptance criteria:
 | US-008 | As operator, my held sale survives a break | draft payload resume: `/direct_sales/hold` → `/hold/<id>/resume` |
 | US-009 | As auditor, I detect vanished money | `/system_report` detects deleted receivable, orphan receipt, paid-without-receipt (`CHANGELOG_AMSV6.md` §AMS-2026-1119-01) |
 | US-010 | As mobile user, I scan a QR to view my ledger | `/c/<token>` public page w/ signed token, no login (`_client_ledger_qr.py:362`) |
-| US-011 | As counter or field staff with weak signal, I enter a payment promise on my phone while offline and it reaches the ERP when the connection returns | **IN PROGRESS** (step 4 of 6 done; ADR-0007, ADR-0008): entry is queued on the phone with a client-generated tag; syncs on the browser `online` event and a Sync Now button; resending never duplicates (`client_uuid` UNIQUE); badges `Online` / `Offline (Queued: N)` / `Syncing...`. Built so far (steps 3-4): Turso connection layer + `sync_inbox` (live check passed), `POST /api/sync` + `GET /api/sync/hello`, the step that adds waiting promises to the ERP (a promise that arrives after its due time is accepted and shown overdue); still to build: the phone queue, service worker and badges (step 5); `tests/test_offline_sync_*.py` |
+| US-011 | As counter or field staff with weak signal, I enter a payment promise on my device while offline and it reaches the ERP when the connection returns | **IN PROGRESS** (step 5 of 6 built, not yet run live; ADR-0007, ADR-0008): entry is queued on the device with a client-generated tag; syncs on the browser `online` event and a Sync Now button; resending never duplicates (`client_uuid` UNIQUE); badges `Online` / `Offline (Queued: N)` / `Syncing...`. Built so far (steps 3-5): Turso connection layer + `sync_inbox` (live check passed), `POST /api/sync` + `GET /api/sync/hello`, the step that adds waiting promises to the ERP (a promise that arrives after its due time is accepted and shown overdue), and the device side: the form at `/offline/promise`, the waiting list at `/offline/outbox`, the queue (an entry leaves the device only when the server lists it in `synced_uuids`), the service worker, the badge; still to do: the PythonAnywhere checklist and the owner's live run (step 6); `tests/test_offline_sync_*.py` |
+| US-012 | As staff on a phone, a tablet or a computer, I install the app so it opens like an app and, with no signal, shows its own offline page where I can add a payment promise and see what is waiting | **IN PROGRESS** (step 5 built; ADR-0007): Android Chrome menu > Install app; iPhone/iPad Safari Share > Add to Home Screen; computer Chrome/Edge: the install icon in the address bar. After one visit with a signal and a sign-in, `/offline`, `/offline/promise` and `/offline/outbox` open with no signal; every other ERP page still needs a connection (ledgers, reports and the rest stay online-only by decision); on iPhone/iPad entries are sent only while the app is open (KI-025) |
 
 ## 6. Functional requirements (pointer)
 
@@ -126,7 +127,7 @@ Offline-sync add-on: `requests` + Turso (hosted, https) - [ADR-0007](adr/0007-of
 8. `UNVERIFIED:` Test fixture `AMS_FULL_20261116-044312.amsdb` — removed intentionally?
 9. `INFERRED:` What is the target for the 2 failing full-DB import tests — fix tests or restore fixture?
 10. `UNVERIFIED:` Any planned mobile/offline use beyond ARM install notes?
-11. ANSWERED 2026-12-22 (ADR-0008; also answers item 10 in part): entries are added to the ERP automatically inside `/api/sync` (no "Post pending" button); a promise whose due time has passed by the time it syncs is accepted and shown overdue (judged by the time typed on the phone); the audit row comes from the promise's own history helper, so `app/hooks.py` was not edited.
+11. ANSWERED 2026-12-22 (ADR-0008; also answers item 10 in part): entries are added to the ERP automatically inside `/api/sync` (no "Post pending" button); a promise whose due time has passed by the time it syncs is accepted and shown overdue (judged by the time typed on the device); the audit row comes from the promise's own history helper, so `app/hooks.py` was not edited.
 
 ## Change History (append-only)
 
@@ -135,3 +136,4 @@ Offline-sync add-on: `requests` + Turso (hosted, https) - [ADR-0007](adr/0007-of
 | 2026-12-10 | PRD reverse-engineered from code, release metadata, plans | AI agent (Arena) | CHG-0001 |
 | 2026-12-22 | Added in-progress offline-entry add-on: scope paragraph, US-011, constraints, dependency, open question 11 | AI agent (Arena) | CHG-0019 |
 | 2026-12-22 | Offline add-on: step 4 of 6 done, US-011 in progress, open question 11 answered | AI agent (Arena) | CHG-0021 |
+| 2026-12-22 | Offline add-on: step 5 of 6 built (device side), US-012 added (install), US-011 status | AI agent (Arena) | CHG-0023 |

@@ -100,24 +100,24 @@ FKs; tracking rows name-snapshot masters (e.g. `client_name` not `client_id`).
 
 ### 3a. External store - Turso `sync_inbox` (not one of the 87 ERP tables)
 
-Defined in `blueprints/offline_sync/schema.py` (locked with the owner, ADR-0007). It is a delivery inbox for entries typed on phones: **do not** add it to `full_wipe.py` and do not expect it in backups.
+Defined in `blueprints/offline_sync/schema.py` (locked with the owner, ADR-0007). It is a delivery inbox for entries typed on devices: **do not** add it to `full_wipe.py` and do not expect it in backups.
 
 | Column | Meaning |
 |--------|---------|
-| `id` | server counter, never set by the phone |
-| `client_uuid` | the phone's tag for the entry; `UNIQUE`, so a repeat send never makes a second row |
+| `id` | server counter, never set by the device |
+| `client_uuid` | the device's tag for the entry; `UNIQUE`, so a repeat send never makes a second row |
 | `entity_type` | kind of entry, e.g. `payment_promise` |
 | `payload` | the entry as JSON text (`CHECK json_valid`) |
 | `created_by` | ERP user id, filled by the server from the login |
-| `device_id` | which phone/browser sent it (troubleshooting) |
-| `created_at` / `updated_at` | when typed / last edited on the phone (UTC text `YYYY-MM-DDTHH:MM:SS.mmmZ`) |
+| `device_id` | which device/browser sent it (troubleshooting) |
+| `created_at` / `updated_at` | when typed / last edited on the device (UTC text `YYYY-MM-DDTHH:MM:SS.mmmZ`) |
 | `deleted_at` | set = deleted by the user; row kept |
 | `received_at` | when the server got it (database default) |
 | `status` | `pending` / `posted` / `rejected` (`CHECK`) |
 | `status_note` | why it was rejected, or remarks |
 | `posted_ref` / `posted_at` | the ERP's own reference and time once posted |
 
-Index `idx_sync_inbox_status (status, entity_type, id)` serves the pending queue. Money inside `payload` is whole paisa (`amount_minor`). The edit rule is implemented in `blueprints/offline_sync/inbox.py` (build step 4) as one upsert: a repeat send changes nothing; an edit replaces the entry only when its `updated_at` is strictly newer, only while the row is `pending` or `rejected`, only for the user who first sent it and only for the same `entity_type`; a replaced `rejected` row goes back to `pending` and its note is cleared; a `posted` row is locked (the phone is told `already_posted` with the ERP's reference); an older or same-time different edit is reported as a conflict and the server's copy is kept. After the ERP step, a verdict is written once, and only for a row that is still `pending` and owned by the same user. Every statement that touches the table carries the create-if-missing statements at its front, so an emptied or re-created database heals itself without a manual step. The payload is stored as canonical JSON (sorted keys, Urdu text readable), at most 8 KB.
+Index `idx_sync_inbox_status (status, entity_type, id)` serves the pending queue. Money inside `payload` is whole paisa (`amount_minor`). The edit rule is implemented in `blueprints/offline_sync/inbox.py` (build step 4) as one upsert: a repeat send changes nothing; an edit replaces the entry only when its `updated_at` is strictly newer, only while the row is `pending` or `rejected`, only for the user who first sent it and only for the same `entity_type`; a replaced `rejected` row goes back to `pending` and its note is cleared; a `posted` row is locked (the device is told `already_posted` with the ERP's reference); an older or same-time different edit is reported as a conflict and the server's copy is kept. After the ERP step, a verdict is written once, and only for a row that is still `pending` and owned by the same user. Every statement that touches the table carries the create-if-missing statements at its front, so an emptied or re-created database heals itself without a manual step. The payload is stored as canonical JSON (sorted keys, Urdu text readable), at most 8 KB.
 
 ## 4. Key invariants & money handling
 

@@ -1,19 +1,19 @@
 """The one Turso table: ``sync_inbox`` (locked in Step 1).
 
-Every entry a phone sends lands here first, whatever its kind.  Later steps add
+Every entry a device sends lands here first, whatever its kind.  Later steps add
 new kinds of entry (``entity_type``) without ever adding a table.
 
 What each column is for, in plain words:
 
-    id           the server's own counter (the phone never sets it)
-    client_uuid  the phone's unique tag for this entry.  UNIQUE: sending the same
+    id           the server's own counter (the device never sets it)
+    client_uuid  the device's unique tag for this entry.  UNIQUE: sending the same
                  entry twice, or three times, still leaves exactly one row
     entity_type  what kind of entry it is, e.g. "payment_promise"
     payload      the entry itself as JSON text (CHECK makes broken JSON impossible)
     created_by   the ERP user id.  Filled in by the SERVER from the login,
-                 never taken from the phone
-    device_id    which phone/browser sent it (for troubleshooting)
-    created_at   when it was typed on the phone (UTC text)
+                 never taken from the device
+    device_id    which device/browser sent it (for troubleshooting)
+    created_at   when it was typed on the device (UTC text)
     updated_at   when it was last edited (UTC text): the newest edit wins
     deleted_at   set = "deleted by the user"; the row is kept, never erased
     received_at  when the server got it (filled in by the database)
