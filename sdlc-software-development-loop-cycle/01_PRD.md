@@ -1,7 +1,7 @@
 ---
 title: Product Requirements Document (reverse-engineered)
-doc_version: 1.0.3
-last_updated: 2026-12-22
+doc_version: 1.0.4
+last_updated: 2026-12-23
 owner: UNVERIFIED (shop owner = de facto product owner, INFERRED)
 status: living
 update_triggers: feature/requirement/scope change
@@ -78,8 +78,9 @@ Key user stories with acceptance criteria:
 | US-008 | As operator, my held sale survives a break | draft payload resume: `/direct_sales/hold` → `/hold/<id>/resume` |
 | US-009 | As auditor, I detect vanished money | `/system_report` detects deleted receivable, orphan receipt, paid-without-receipt (`CHANGELOG_AMSV6.md` §AMS-2026-1119-01) |
 | US-010 | As mobile user, I scan a QR to view my ledger | `/c/<token>` public page w/ signed token, no login (`_client_ledger_qr.py:362`) |
-| US-011 | As counter or field staff with weak signal, I enter a payment promise on my device while offline and it reaches the ERP when the connection returns | **IN PROGRESS** (step 5 of 6 built, not yet run live; ADR-0007, ADR-0008): entry is queued on the device with a client-generated tag; syncs on the browser `online` event and a Sync Now button; resending never duplicates (`client_uuid` UNIQUE); badges `Online` / `Offline (Queued: N)` / `Syncing...`. Built so far (steps 3-5): Turso connection layer + `sync_inbox` (live check passed), `POST /api/sync` + `GET /api/sync/hello`, the step that adds waiting promises to the ERP (a promise that arrives after its due time is accepted and shown overdue), and the device side: the form at `/offline/promise`, the waiting list at `/offline/outbox`, the queue (an entry leaves the device only when the server lists it in `synced_uuids`), the service worker, the badge; still to do: the PythonAnywhere checklist and the owner's live run (step 6); `tests/test_offline_sync_*.py` |
+| US-011 | As counter or field staff with weak signal, I enter a payment promise on my device while offline and it reaches the ERP when the connection returns | **IN PROGRESS** (steps 1-5 built and step 6, the go-live checklist, written; not yet run live; ADR-0007, ADR-0008): entry is queued on the device with a client-generated tag; syncs on the browser `online` event and a Sync Now button; resending never duplicates (`client_uuid` UNIQUE); badges `Online` / `Offline (Queued: N)` / `Syncing...`. Built so far (steps 3-5): Turso connection layer + `sync_inbox` (live check passed), `POST /api/sync` + `GET /api/sync/hello`, the step that adds waiting promises to the ERP (a promise that arrives after its due time is accepted and shown overdue), and the device side: the form at `/offline/promise`, the waiting list at `/offline/outbox`, the queue (an entry leaves the device only when the server lists it in `synced_uuids`), the service worker, the badge; still to do: the PythonAnywhere checklist and the owner's live run (step 6); `tests/test_offline_sync_*.py` |
 | US-012 | As staff on a phone, a tablet or a computer, I install the app so it opens like an app and, with no signal, shows its own offline page where I can add a payment promise and see what is waiting | **IN PROGRESS** (step 5 built; ADR-0007): Android Chrome menu > Install app; iPhone/iPad Safari Share > Add to Home Screen; computer Chrome/Edge: the install icon in the address bar. After one visit with a signal and a sign-in, `/offline`, `/offline/promise` and `/offline/outbox` open with no signal; every other ERP page still needs a connection (ledgers, reports and the rest stay online-only by decision); on iPhone/iPad entries are sent only while the app is open (KI-025) |
+| US-013 | As the owner, I can see on PythonAnywhere where my live site is and what is waiting in Turso, without any secret appearing on the screen, so I can follow the go-live checklist step by step | **IN PROGRESS** (step 6 written; ADR-0007): `python3 tools/pa_where.py` and `python tools/turso_peek.py` (both read-only), the checklist in `SDLC/09_OPERATIONS_RUNBOOK.md`; the owner's first run is still to do (KI-027) |
 
 ## 6. Functional requirements (pointer)
 
@@ -137,3 +138,4 @@ Offline-sync add-on: `requests` + Turso (hosted, https) - [ADR-0007](adr/0007-of
 | 2026-12-22 | Added in-progress offline-entry add-on: scope paragraph, US-011, constraints, dependency, open question 11 | AI agent (Arena) | CHG-0019 |
 | 2026-12-22 | Offline add-on: step 4 of 6 done, US-011 in progress, open question 11 answered | AI agent (Arena) | CHG-0021 |
 | 2026-12-22 | Offline add-on: step 5 of 6 built (device side), US-012 added (install), US-011 status | AI agent (Arena) | CHG-0023 |
+| 2026-12-23 | Offline add-on: step 6 written (go-live checklist), US-013 added, US-011 status | AI agent (Arena) | CHG-0024 |

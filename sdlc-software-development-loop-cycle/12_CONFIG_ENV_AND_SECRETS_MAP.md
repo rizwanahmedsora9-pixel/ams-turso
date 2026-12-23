@@ -1,7 +1,7 @@
 ---
 title: Config, Environment and Secrets Map
-doc_version: 1.0.3
-last_updated: 2026-12-22
+doc_version: 1.0.4
+last_updated: 2026-12-23
 owner: UNVERIFIED
 status: living
 update_triggers: env var/flag/config change
@@ -58,6 +58,10 @@ tools/, wsgi.py, main.py) on 2026-12-10: **46 distinct variables** (+4 offline-s
 | `TURSO_AUTH_TOKEN` | Turso access token (**secret**) | - | with the URL |
 | `OFFLINE_SYNC_LOCAL_DB` | path of a SQLite file standing in for Turso: **tests and laptops only**; cannot be combined with `TURSO_DATABASE_URL` | - | no |
 | `OFFLINE_SYNC_HTTP_TIMEOUT` | seconds to wait for Turso's answer (kept between 2 and 120) | `20` | no |
+| `AMS_TEST_CHROME` | path of a Chrome/Chromium program: **tests only**; without it the real-browser test (`tests/test_offline_sync_browser.py`) is skipped | - | no |
+| `AMS_TEST_NODE_MODULES` | folder that holds `puppeteer-core` when it is not installed next to the repository: tests only | - | no |
+| `AMS_TEST_SCREENSHOTS` | folder where the real-browser test saves screenshots: tests only | - | no |
+| `AMS_SW_SOURCE` | file with the text of `/sw.js` as the ERP serves it, for `tests/js/offline_sw.js` (the test of the service worker): tests only | - | no |
 
 Feature flags: no flag system beyond env vars + `Settings` row + `MODULE_CONFIG['enabled']`
 per feature pack (`blueprints/module_template.py` disabled example).
@@ -96,3 +100,4 @@ names only, per ground rule.
 | 2026-12-22 | Added the four offline-sync variables and the Turso token to the secrets map | AI agent (Arena) | CHG-0019 |
 | 2026-12-22 | Turso token row: the check tool asks for it in a hidden prompt; never on a command line or in a chat | AI agent (Arena) | CHG-0020 |
 | 2026-12-22 | Turso token row: `tools/turso_import.py` asks the same hidden questions for a separate business-data database | AI agent (Arena) | CHG-0022 |
+| 2026-12-23 | Added the four test-only variables of the offline add-on (AMS_TEST_CHROME, AMS_TEST_NODE_MODULES, AMS_TEST_SCREENSHOTS, AMS_SW_SOURCE) | AI agent (Arena) | CHG-0024 |

@@ -1,7 +1,7 @@
 ---
 title: Security and Privacy
-doc_version: 1.0.5
-last_updated: 2026-12-22
+doc_version: 1.0.6
+last_updated: 2026-12-23
 owner: UNVERIFIED
 status: living
 update_triggers: auth/permission/security/PII change or new finding
@@ -63,6 +63,7 @@ Threat model: internet-facing (PA free tier) shop ERP with money data, LAN yard 
 | SEC-013 | LOW | **Any signed-in user can add rows to the Turso inbox** through `/api/sync` (an entry from an account that may not add that kind of record is stored and then rejected); there is no per-route rate limit (the ERP has none) | `routes/sync_api.py`, R-016 | caps per request already apply (25 entries, 256 KB, 8 KB each); decide cleanup of old rows (BL-020); a later wave may add a per-user cap |
 | SEC-014 | MED | **The copy tool puts the whole business data into Turso.** Whoever holds that database's token can read and change all of it. Separately, business-data backups are committed to this public repository (KI-024; the owner decided on 2026-12-22 to keep the repositories public) | `tools/turso_import.py`, KI-024 | the copy goes to a NEW database with its own token (the tool refuses a database that already holds other tables, such as the `sync_inbox` one); address and token only in hidden prompts, never printed; no value is ever printed or logged; the file is opened read-only; do not add any more real data to a repository |
 | SEC-015 | MED | **Entries that have not been sent yet sit unencrypted in the browser's own storage on the device** (IndexedDB `ams-offline`: supplier or party names, amounts, notes), readable by anyone who can use that browser profile. Log out keeps them on purpose (no work is lost); clearing the site's data or removing the installed app deletes them for good | `static/offline-queue.js`, `static/pwa-boot.js`, KI-025 | an entry carries the id of the user who typed it and is sent only by that user; nobody new can add entries after a log-out (the next sign-in lifts that); entries leave the device as soon as the server confirms them; the staff rule for step 6: use your own device or browser profile, and open the app after you get a signal; an `Offline (Queued: N)` badge shows what is waiting |
+| SEC-016 | LOW | **The two Turso settings sit in the PythonAnywhere WSGI file**, which belongs to the account and is not in git: whoever can open the account's Web tab can read the token. The helper tools never print the address or the token (`pa_where.py` says only set / not set and the token's length; `turso_peek.py` shows neither; a last filter in `pa_where.py` hides anything that looks like a token or a Turso address) and change nothing | `tools/pa_where.py`, `tools/turso_peek.py`, runbook "Going live on PythonAnywhere" | keep the token only in that file and in a private note; if it is ever shown, replace it (SEC-012, runbook "If the token was shown or pasted somewhere") |
 
 `INFERRED:` overall posture is better than typical small-shop ERPs (CSRF+throttle+audit),
 gaps are operational (default creds, HTTP LAN).
@@ -91,3 +92,4 @@ configured SMTP (`LOCAL_RUN.md`). Data residency = the PA instance disk + email 
 | 2026-12-22 | Added the offline sync API control row and SEC-013 | AI agent (Arena) | CHG-0021 |
 | 2026-12-22 | Added SEC-014 (business data copied into Turso; backups in a public repository) | AI agent (Arena) | CHG-0022 |
 | 2026-12-22 | Added the offline pages control row and SEC-015 (unsent entries are stored in the browser) | AI agent (Arena) | CHG-0023 |
+| 2026-12-23 | Added SEC-016 (the Turso settings live in the WSGI file; what the helper tools show) | AI agent (Arena) | CHG-0024 |

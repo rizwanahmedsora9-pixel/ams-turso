@@ -1,7 +1,7 @@
 ---
 title: Requirements Traceability Matrix
-doc_version: 1.0.5
-last_updated: 2026-12-22
+doc_version: 1.0.6
+last_updated: 2026-12-23
 owner: UNVERIFIED
 status: living
 update_triggers: requirement/feature/test change
@@ -59,6 +59,7 @@ features from [04_FEATURE_CATALOG](04_FEATURE_CATALOG.md).
 | NFR-012 | F-134 | `posting.py`, `handlers/payment_promise.py`, `routes/sync_api.py` | `test_offline_sync_posting`, `test_offline_sync_payment_promise`, `test_offline_sync_api` | Covered |
 | FR-077 | F-135 | `tools/turso_import.py`, `blueprints/offline_sync/db.py` (`batch(setup=)`) | `test_offline_sync_import_tool`, `test_offline_sync_db` | Covered on the fake Turso (first real run: KI-023) |
 | FR-078 | F-134 | `routes/pages.py`, `static/{offline-queue,offline-kinds,offline-pages,pwa-boot}.js`, `static/sw.js`, `static/manifest.json`, `templates/offline_sync/*`, `templates/layout.html` | `test_offline_sync_pwa`, `test_offline_sync_js_contract`, `test_offline_sync_browser`, `tests/js/offline_{queue_engine,kinds,sw}.js` | Covered (99 deliberate breakages caught); not yet run on PythonAnywhere or a real iPhone |
+| FR-079 | F-136 | `tools/pa_where.py`, `tools/turso_peek.py` | `test_offline_sync_where_tool`, `test_offline_sync_peek_tool` | Covered on fake accounts and the fake Turso; not yet run on the owner's account or on real Turso (KI-027) |
 | NFR-013 | F-135 | `tools/turso_import.py` (read-only source, no deletes, every row read back and compared, nothing printed) | `test_offline_sync_import_tool` | Covered (35 deliberate breakages caught) |
 | NFR-014 | F-134 | `static/offline-queue.js`, `static/sw.js`, `static/offline-kinds.js` | `tests/js/offline_queue_engine.js`, `tests/js/offline_sw.js`, `test_offline_sync_browser` | Covered |
 
@@ -76,3 +77,4 @@ No coverage % measured (no tooling).
 | 2026-12-22 | FR-072 partial, FR-073/074 live-verified, added FR-075, FR-076, NFR-012 rows | AI agent (Arena) | CHG-0021 |
 | 2026-12-22 | Added FR-077 and NFR-013 rows (copy an SQLite backup into Turso) | AI agent (Arena) | CHG-0022 |
 | 2026-12-22 | FR-072 covered; added FR-078 and NFR-014 rows (device side of the offline add-on) | AI agent (Arena) | CHG-0023 |
+| 2026-12-23 | Added FR-079 row (go-live helpers) | AI agent (Arena) | CHG-0024 |

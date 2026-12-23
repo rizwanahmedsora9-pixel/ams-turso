@@ -1,7 +1,7 @@
 ---
 title: SRS — Functional and Non-Functional Requirements
-doc_version: 1.0.6
-last_updated: 2026-12-22
+doc_version: 1.0.7
+last_updated: 2026-12-23
 owner: UNVERIFIED
 status: living
 update_triggers: requirement change (new/changed FR or NFR)
@@ -96,6 +96,7 @@ IDs: FR-xxx functional, NFR-xxx non-functional. Traceability matrix:
 | FR-076 | Waiting entries are added to the ERP inside the same request (no button, no background job). The pilot handler creates a real payment promise under the ERP's own rules (admin only, same limits) with the device's id in its history row; a promise that reaches the server after its due time is accepted and shown overdue (judged by the time typed on the device); an entry the ERP refuses is marked `rejected` with the reason in plain words | Implemented | `posting.py`, `handlers/`, tests |
 | FR-077 | A backup file (SQLite) can be copied from the command line into a NEW, EMPTY Turso database: the file is opened read-only; the tool refuses a database that already holds other tables or a table with more rows than the file; its exact commands are rehearsed on test tables first; tables, rows (in all-or-nothing groups, sent with the link check switched off for that request), indexes, views, triggers and AUTOINCREMENT counters are copied; the copy is then proven (names, counts, kinds of values, lengths, totals, and every row read back and compared); running it again carries on where it stopped | Implemented on the fake Turso (first real run pending, KI-023) | `tools/turso_import.py`, `db.py` (`batch(setup=)`), tests |
 | FR-078 | Device side of the add-on (only when the add-on is set up and a user is signed in): the layout loads the queue and the badge; `/sw.js` keeps a fixed shell of the add-on's own pages so they open with no signal and the app can be installed (Android Chrome "Install app", iPhone/iPad Safari "Add to Home Screen", computer Chrome/Edge); `/offline`, `/offline/promise` and `/offline/outbox` let staff type a payment promise, see what waits, needs fixing or was answered, and press Sync Now; the badge says `Online`, `Offline (Queued: N)` or `Syncing...`; entries are sent when the browser comes online, when a page opens, when a tab becomes visible again, right after saving and on Sync Now, and after a failure the waiting time grows from 30 s to 5 min; the ERP's own pages load none of this for a visitor who is not signed in, or when the add-on is off | Implemented and tested (`test_offline_sync_pwa`, `_js_contract`, `_browser` and `tests/js/offline_*.js`); live run pending (step 6) | `routes/pages.py`, `static/*`, `templates/offline_sync/*`, `templates/layout.html` (2 lines) |
+| FR-079 | Two read-only helpers for going live. `tools/pa_where.py` (standard library only, no virtualenv needed, no network): finds the web app's WSGI file and the live folder, reports each of the two Turso settings as set / not set / empty / set by a formula and never shows a value (the token only by its length), shows the folder's GitHub project, latest change and whether `git pull` can run, the add-on's version and whether the layout loads it, the database file, the disk use and the virtualenvs with Flask, Flask-SQLAlchemy and `requests`, then prints the exact commands still to do; it advises no `git pull` for a folder that is no clone or pulls from another project. `tools/turso_peek.py`: lists the entries in the Turso inbox (counts per state, newest first; the typed text only with `--show-text`). Neither changes anything (git runs with optional locks off; only SELECT / PRAGMA go to Turso) and neither prints a token or an address (a last filter hides anything that looks like one) | Implemented (proven on fake accounts and on the in-process fake Turso; first real run is the owner's, KI-027) | `tools/pa_where.py`, `tools/turso_peek.py` |
 
 ## 2. Non-functional requirements
 
@@ -129,3 +130,4 @@ IDs: FR-xxx functional, NFR-xxx non-functional. Traceability matrix:
 | 2026-12-22 | Added FR-075, FR-076, NFR-012; FR-072 server half done; FR-073/074 live check passed | AI agent (Arena) | CHG-0021 |
 | 2026-12-22 | Added FR-077 and NFR-013 (copy an SQLite backup into Turso) | AI agent (Arena) | CHG-0022 |
 | 2026-12-22 | FR-072 implemented (step 5); added FR-078 and NFR-014 (device side of the offline add-on) | AI agent (Arena) | CHG-0023 |
+| 2026-12-23 | Added FR-079 (read-only go-live helpers); FR-072 live run is step 6, still the owner's | AI agent (Arena) | CHG-0024 |
