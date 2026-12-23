@@ -1,25 +1,25 @@
-"""The two web addresses the phone talks to.
+"""The two web addresses the device talks to.
 
-    POST /api/sync        hand over the entries waiting on the phone
+    POST /api/sync        hand over the entries waiting on the device
     GET  /api/sync/hello  "am I still signed in?  what is my fresh form token?"
 
-POST /api/sync - what the phone sends (JSON):
+POST /api/sync - what the device sends (JSON):
 
-    {"device_id": "phone-1",
+    {"device_id": "web-3f2a9c1b",
      "records": [{"client_uuid": "...", "entity_type": "payment_promise",
                   "payload": {...}, "created_at": "...Z", "updated_at": "...Z", "deleted_at": null}]}
 
 and what it gets back (HTTP 200 whenever the batch was looked at):
 
     {"ok": true, "server_time": "...Z",
-     "synced_uuids": [...],   safe in Turso: the phone may remove them from its waiting list
+     "synced_uuids": [...],   safe in Turso: the device may remove them from its waiting list
      "conflicts":    [...],   the server's copy was kept: {client_uuid, code, message}
      "errors":       [...],   not saved: {client_uuid, code, message, retry}; retry=false means "fix the entry first"
      "results":      [...]    the ERP's verdict per entry: {client_uuid, status, posted_ref, note}
                              status = posted | rejected | pending (received, will be added on the next sync)}
 
 When Turso cannot be reached (or the add-on is not set up) the answer is HTTP 503 with the same
-keys; every entry is in ``errors`` with retry=true, so the phone keeps them and tries again.
+keys; every entry is in ``errors`` with retry=true, so the device keeps them and tries again.
 
 The session login and the CSRF form token are checked by the ERP itself (the token comes from
 ``hello``).  Nothing here ever puts a Turso address or token into an answer.
@@ -57,7 +57,7 @@ def _reply(status: int, **body):
 
 
 def _failure(status: int, code: str, message: str, retry_uuids=()):
-    """A whole-request failure, in the same shape as a success so the phone has one parser."""
+    """A whole-request failure, in the same shape as a success so the device has one parser."""
     return _reply(
         status,
         ok=False,
@@ -147,7 +147,7 @@ def offline_sync_receive():
         return _failure(
             503,
             "sync_not_configured",
-            "Offline sync is not set up on the server yet. Your entries are safe on this phone.",
+            "Offline sync is not set up on the server yet. Your entries are safe on this device.",
             [r.client_uuid for r in records],
         )
     except TursoError as exc:
@@ -155,7 +155,7 @@ def offline_sync_receive():
         return _failure(
             503,
             "turso_unavailable",
-            "The sync service is not reachable right now. Your entries are safe on this phone.",
+            "The sync service is not reachable right now. Your entries are safe on this device.",
             [r.client_uuid for r in records],
         )
 

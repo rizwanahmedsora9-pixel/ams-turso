@@ -2,7 +2,7 @@
 
 Four jobs, in plain words:
 
-* ``validate_record``  checks ONE entry a phone sent (shape, times, size) before
+* ``validate_record``  checks ONE entry a device sent (shape, times, size) before
   anything is saved.  A damaged entry is refused with a clear reason; it never
   reaches the database.
 * ``store_records``    saves a whole batch in ONE round trip to Turso, then reads
@@ -17,10 +17,10 @@ Rules this file enforces (locked in Step 1, doc 08 section 3a):
 
 * Edits are LAST WRITE WINS on ``updated_at``: an edit only replaces what is
   stored when it is strictly newer.
-* An entry that is already ``posted`` is LOCKED: the phone can no longer change it.
+* An entry that is already ``posted`` is LOCKED: the device can no longer change it.
 * An entry belongs to the user who first sent it (``created_by`` comes from the
-  server's login, never from the phone).  Nobody else can touch it.
-* "Deleted" on the phone only sets ``deleted_at``; the row is never erased.
+  server's login, never from the device).  Nobody else can touch it.
+* "Deleted" on the device only sets ``deleted_at``; the row is never erased.
 
 This file knows nothing about Flask or the ERP, so it can be tested with a plain
 database client.  Every statement that touches the table also carries the
@@ -43,7 +43,7 @@ log = logging.getLogger("offline_sync")
 MAX_PAYLOAD_BYTES = 8 * 1024  # one entry is a few hundred bytes; this is a safety cap
 MAX_DEVICE_ID = 64
 MAX_NOTE = 500
-CLOCK_TOLERANCE = timedelta(hours=24)  # a phone clock may be a little off, not a day ahead
+CLOCK_TOLERANCE = timedelta(hours=24)  # a device clock may be a little off, not a day ahead
 PENDING_BATCH = 25
 
 _UUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", re.ASCII)
@@ -76,7 +76,7 @@ def canonical_json(payload: dict) -> str:
 
 # ---------------------------------------------------------------- records ----
 class InvalidRecord(ValueError):
-    """The phone sent an entry that can never be saved as it is."""
+    """The device sent an entry that can never be saved as it is."""
 
     def __init__(self, code: str, message: str):
         super().__init__(message)
@@ -86,7 +86,7 @@ class InvalidRecord(ValueError):
 
 @dataclass(frozen=True)
 class Record:
-    """One checked entry from a phone."""
+    """One checked entry from a device."""
 
     client_uuid: str
     entity_type: str
@@ -131,8 +131,8 @@ def validate_record(raw, known_types: Iterable[str], now: Optional[datetime] = N
         if moment > now + CLOCK_TOLERANCE:
             raise InvalidRecord(
                 "clock_wrong",
-                "The date or time on this phone looks wrong (it is far ahead). "
-                "Fix the phone's clock, then save the entry again.",
+                "The date or time on this device looks wrong (it is far ahead). "
+                "Fix the device's clock, then save the entry again.",
             )
         times[name] = value
     return Record(
@@ -193,7 +193,7 @@ class Stored:
     status   the row's status in Turso after the call: pending | posted | rejected
     retry    for errors: True = sending it again later may work
     detail   for errors: what Turso said, for the log and for tools/turso_check.py.  It is NEVER
-             sent to a phone (the route builds its answer from ``message``).
+             sent to a device (the route builds its answer from ``message``).
     """
 
     client_uuid: str
@@ -246,7 +246,7 @@ def _classify(record: Record, user_id: int, row) -> Stored:
             uuid,
             "conflict",
             "already_posted",
-            f"This entry is already in the ERP{where}, so it cannot be changed from the phone.",
+            f"This entry is already in the ERP{where}, so it cannot be changed from the device.",
             status=status,
             posted_ref=ref,
         )

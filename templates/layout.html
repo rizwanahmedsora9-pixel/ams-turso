@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='pan_view.css') }}">
+    {% include "offline_sync/head.html" ignore missing %}
     <script>
         (function () {
             var serverTheme = "{{ ui_theme_preference or '' }}";
@@ -2572,5 +2573,6 @@ function toggleNavGroup(groupId, btn) {
 })();
 </script>
 {% endif %}
+{% include "offline_sync/boot.html" ignore missing %}
 </body>
 </html>

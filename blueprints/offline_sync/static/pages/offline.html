@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offline entry - AMS</title>
+<meta name="theme-color" content="#1f4e78">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" href="/pwa/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/pwa/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/pwa/offline.css">
+</head>
+<body data-page="hub">
+<main class="wrap">
+  <h1>AMS works without internet</h1>
+  <p id="hub-reason" class="notice warn" hidden></p>
+  <div class="cards">
+    <a class="card" href="/offline/promise">
+      <strong>Add a payment promise</strong>
+      <span>It is saved on this device and sent by itself when the connection is back.</span>
+    </a>
+    <a class="card" href="/offline/outbox">
+      <strong>Waiting entries <span id="hub-count" class="count" hidden></span></strong>
+      <span>See what is waiting to be sent, and what the server answered.</span>
+    </a>
+    <a class="card" href="/">
+      <strong>Open the ERP</strong>
+      <span>All other pages need a connection.</span>
+    </a>
+  </div>
+  <p class="actions">
+    <button id="hub-retry" type="button" class="btn primary" hidden>Try again</button>
+    <button id="hub-install" type="button" class="btn" hidden>Install this app</button>
+  </p>
+  <section class="small">
+    <p id="hub-ready"></p>
+    <p id="hub-ios" hidden><strong>iPhone or iPad:</strong> tap Share, then Add to Home Screen, and open AMS from there. A page kept only in Safari can be cleared by the device after about a week, with anything still waiting in it.</p>
+    <p id="hub-version" class="muted"></p>
+  </section>
+</main>
+<script src="/pwa/offline-queue.js" defer></script>
+<script src="/pwa/offline-kinds.js" defer></script>
+<script src="/pwa/pwa-boot.js" defer></script>
+<script src="/pwa/offline-pages.js" defer></script>
+</body>
+</html>

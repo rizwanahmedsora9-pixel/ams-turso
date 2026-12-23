@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waiting entries - AMS</title>
+<meta name="theme-color" content="#1f4e78">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" href="/pwa/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/pwa/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/pwa/offline.css">
+</head>
+<body data-page="outbox">
+<main class="wrap">
+  <p><a href="/offline">&larr; Offline entry</a></p>
+  <h1>Waiting entries</h1>
+  <p class="actions">
+    <button id="ob-sync" type="button" class="btn primary">Sync Now</button>
+    <a class="btn" href="/offline/promise">Add a payment promise</a>
+  </p>
+  <section>
+    <h2>On this device <span id="ob-count" class="count" hidden></span></h2>
+    <p id="ob-empty" class="muted" hidden>Nothing is waiting. Every entry you saved has reached the server.</p>
+    <ul id="ob-list" class="list"></ul>
+  </section>
+  <section>
+    <h2>Answers from the server</h2>
+    <p class="muted">The last 20 answers. The entries themselves are no longer kept on this device.</p>
+    <p id="ob-no-results" class="muted" hidden>No answers yet.</p>
+    <ul id="ob-results" class="list"></ul>
+    <p><button id="ob-clear" type="button" class="btn" hidden>Clear answers</button></p>
+  </section>
+</main>
+<script src="/pwa/offline-queue.js" defer></script>
+<script src="/pwa/offline-kinds.js" defer></script>
+<script src="/pwa/pwa-boot.js" defer></script>
+<script src="/pwa/offline-pages.js" defer></script>
+</body>
+</html>

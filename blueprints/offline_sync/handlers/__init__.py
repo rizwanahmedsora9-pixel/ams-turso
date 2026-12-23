@@ -1,7 +1,7 @@
 """One handler per kind of entry (``entity_type``).
 
 To teach the add-on a new kind of entry (a later wave) you add ONE file here and
-ONE line below.  Nothing else changes: the table, the sync route and the phone
+ONE line below.  Nothing else changes: the table, the sync route and the browser
 queue are shared by every kind.
 
 Nothing in this package imports the ERP when it is loaded (each handler does that

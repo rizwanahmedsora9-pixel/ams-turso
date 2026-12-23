@@ -4,7 +4,7 @@ A handler is a small function ``post(entry, user)`` that turns ONE waiting entry
 into the ERP's own record, under the ERP's own rules.  It answers:
 
     Posted(ref)     "done - it is now ERP record <ref>"      e.g. Posted("PP-000123")
-    Rejected(note)  "the ERP's rules refuse it, because ..." (plain words, shown on the phone)
+    Rejected(note)  "the ERP's rules refuse it, because ..." (plain words, shown on the device)
 
 Anything else (a crash, the database being busy) is NOT an answer: the entry
 simply stays pending and is tried again on the next sync.

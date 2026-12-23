@@ -6,7 +6,7 @@ the verdict back to Turso: ``posted`` with the ERP's number, or ``rejected``
 with the reason.
 
 It runs inside the same web request as the sync, so an entry typed offline is a
-real ERP record seconds after the phone gets its signal back.  It also picks up
+real ERP record seconds after the device gets its signal back.  It also picks up
 anything left over from an earlier request (Turso was unreachable at the wrong
 moment, the ERP database was busy) - nothing is ever stuck for good.
 
@@ -68,7 +68,7 @@ def _is_busy(exc: Exception) -> bool:
 def _decide(entry: inbox.Entry, user, handlers):
     """Posted | Rejected, or None when the ERP step failed (entry stays pending)."""
     if entry.deleted_at:
-        return Rejected("Deleted on the phone before it was added to the ERP.")
+        return Rejected("Deleted on the device before it was added to the ERP.")
     handler = handlers.get(entry.entity_type)
     if handler is None:
         return Rejected("The server cannot add this kind of entry yet.")

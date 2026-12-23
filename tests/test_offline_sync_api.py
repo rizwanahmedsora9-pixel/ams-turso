@@ -425,7 +425,7 @@ def test_when_turso_cannot_be_reached_every_entry_stays_on_the_phone(admin, turs
     assert response.status_code == 503 and body["code"] == "turso_unavailable"
     assert body["synced_uuids"] == [] and {e["client_uuid"] for e in body["errors"]} == {e["client_uuid"] for e in entries}
     assert all(e["retry"] is True for e in body["errors"])
-    assert "safe on this phone" in body["error"]
+    assert "safe on this device" in body["error"]
 
 
 def test_when_turso_refuses_the_token_the_phone_is_told_nothing_about_it(app, admin, tmp_path, monkeypatch):

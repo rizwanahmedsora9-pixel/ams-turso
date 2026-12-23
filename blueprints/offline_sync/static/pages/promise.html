@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payment promise - AMS</title>
+<meta name="theme-color" content="#1f4e78">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" href="/pwa/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/pwa/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/pwa/offline.css">
+</head>
+<body data-page="promise">
+<main class="wrap">
+  <p><a href="/offline">&larr; Offline entry</a></p>
+  <h1 id="form-title">Add a payment promise</h1>
+  <p id="form-who" class="muted"></p>
+  <p id="form-blocked" class="notice warn" hidden></p>
+  <form id="promise-form" novalidate>
+    <label for="f-party_name">Name of the supplier or party</label>
+    <input id="f-party_name" type="text" maxlength="160" autocomplete="off">
+    <p class="err" id="e-party_name" role="alert" hidden></p>
+
+    <label for="f-party_type">Type</label>
+    <select id="f-party_type">
+      <option value="Supplier">Supplier</option>
+      <option value="Party">Party</option>
+    </select>
+    <p class="err" id="e-party_type" role="alert" hidden></p>
+
+    <label for="f-amount">Amount (Rs)</label>
+    <input id="f-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="1250.50">
+    <p class="err" id="e-amount" role="alert" hidden></p>
+
+    <label for="f-due_at">Promised for (Pakistan time)</label>
+    <input id="f-due_at" type="datetime-local">
+    <p class="err" id="e-due_at" role="alert" hidden></p>
+
+    <label for="f-note">Note (optional)</label>
+    <textarea id="f-note" rows="3" maxlength="500"></textarea>
+    <p class="err" id="e-note" role="alert" hidden></p>
+
+    <p class="actions">
+      <button id="f-save" type="submit" class="btn primary">Save on this device</button>
+    </p>
+  </form>
+  <p id="form-done" class="notice ok" hidden></p>
+  <p id="form-more" class="actions" hidden>
+    <a class="btn" href="/offline/promise">Add another</a>
+    <a class="btn" href="/offline/outbox">Waiting entries</a>
+  </p>
+</main>
+<script src="/pwa/offline-queue.js" defer></script>
+<script src="/pwa/offline-kinds.js" defer></script>
+<script src="/pwa/pwa-boot.js" defer></script>
+<script src="/pwa/offline-pages.js" defer></script>
+</body>
+</html>

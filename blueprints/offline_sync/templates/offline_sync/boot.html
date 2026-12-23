@@ -1,0 +1,9 @@
+{#- Added just before </body> of every ERP page by templates/layout.html (one include line).
+    Shows nothing unless the offline add-on is set up AND someone is signed in.
+    Jinja escapes the three user values, so a strange user name can never break out of its attribute.
+    ?v= is the add-on's build fingerprint: the browser keeps these two files without asking again
+    until a new version is deployed (see routes/pages.py). -#}
+{% if offline_sync_pwa and current_user.is_authenticated -%}
+<script src="/pwa/offline-queue.js?v={{ offline_sync_build }}"></script>
+<script src="/pwa/pwa-boot.js?v={{ offline_sync_build }}" data-ams-boot data-user-id="{{ current_user.id }}" data-user-name="{{ current_user.username or '' }}" data-user-role="{{ current_user.role or '' }}"></script>
+{%- endif %}

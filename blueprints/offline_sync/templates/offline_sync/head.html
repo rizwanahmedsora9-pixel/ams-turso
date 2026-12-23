@@ -1,0 +1,7 @@
+{#- Added to the <head> of every ERP page by templates/layout.html (one include line).
+    Shows nothing unless the offline add-on is set up AND someone is signed in. -#}
+{% if offline_sync_pwa and current_user.is_authenticated -%}
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#1f4e78">
+<link rel="apple-touch-icon" href="/pwa/icons/apple-touch-icon.png">
+{%- endif %}
