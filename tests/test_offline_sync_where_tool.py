@@ -150,6 +150,23 @@ def test_a_wsgi_file_that_names_the_wsgi_py_file_finds_its_folder(account):
     assert f"2. Your live folder:  {account.live}" in text
 
 
+def test_a_wsgi_that_only_names_the_home_folder_makes_home_the_live_folder(account):
+    """project_home = "/home/me" with the project checked out straight into home (the owner's real setup, 2026-12-24).
+
+    Home is only considered when nothing else is named, so a WSGI that also names the real project
+    folder still gets that one (the test below this one).
+    """
+    make_project(account.home)
+    account.write_wsgi(
+        f'import sys\nproject_home = "{account.home}"\n'
+        'if project_home not in sys.path:\n    sys.path.insert(0, project_home)\nfrom wsgi import application\n'
+    )
+    code, text = account.run()
+    assert code == 0, text
+    assert f"2. Your live folder:  {account.home}" in text
+    assert "I could not see which folder" not in text
+
+
 def test_the_home_folder_and_a_site_packages_folder_are_never_taken_for_the_live_folder(account):
     make_project(account.live)
     (account.home / "requirements.txt").write_text("x\n")  # the home folder LOOKS like a project here: only the explicit rule keeps it out

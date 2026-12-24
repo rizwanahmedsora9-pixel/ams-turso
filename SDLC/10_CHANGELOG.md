@@ -1,6 +1,6 @@
 # 10 · Master Change Log (APPEND-ONLY)
 
-> Last updated: 2026-12-24 · Doc version: 1.0.8
+> Last updated: 2026-12-24 · Doc version: 1.0.9
 
 > **LIVING DOCUMENT — APPEND ONLY.** Every change to the app adds one entry
 > at the **bottom** of the active section. Never edit or delete old entries.
@@ -51,3 +51,4 @@
 2026-12-22 · Offline-entry add-on step 5 of 6: the device side (offline pages, service worker, install manifest, the browser queue that sends by itself and on Sync Now, the Online / Offline (Queued: N) / Syncing... badge); amount limit Rs 9,999,999,999,999.99; one core file touched (templates/layout.html, 2 include lines); 560 offline-sync tests · CHG-0023 / arena/5136e26e-ams-turso · SDLC/03, 05, 07, 08, 09
 2026-12-23 · Offline-entry add-on step 6 of 6: the go-live checklist for PythonAnywhere (runbook "Going live"), tools/pa_where.py (finds the live site; read-only) and tools/turso_peek.py (looks inside the Turso inbox; read-only); 677 offline-sync tests; no add-on file, ERP table, route or page changed · CHG-0024 / arena/5136e26e-ams-turso · 03_ARCHITECTURE_DESIGN.md, 07_TESTING_QA.md, 08_SECURITY_ACCESS.md, 09_OPERATIONS_RUNBOOK.md
 2026-12-24 · ADR-0009 (stage 2 of BL-022): the ERP's main database moves to Turso behind a switch — APP_DB_BACKEND with sqlite staying the default and turso opt-in, one database for the ERP tables plus sync_inbox, our own thread-free requests driver as a small SQLAlchemy dialect; sqlalchemy-libsql, pylibsql-community and libsql rejected with reasons; no code changed · CHG-0025 / arena/5136e26e-ams-turso · 10_CHANGELOG.md
+2026-12-24 · CHG-0026 (first real run on PythonAnywhere): import step 6 - sums defer to reading every row back (the rows are the proof; --quick still fails on a sum difference); sync_inbox may share the business database (ADR-0009); pa_where finds a project living in the home folder · CHG-0026 / arena/5136e26e-ams-turso · 10_CHANGELOG.md

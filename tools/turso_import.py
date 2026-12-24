@@ -34,8 +34,9 @@ removes are its own two little test tables, made in step 4).  If it stops half w
 where it stopped.  It refuses to touch a table that already holds MORE rows than your
 file, because that is not a copy of this file.
 
-Your business data should have a database of its own, so the tool refuses a database that
-already holds other tables (for example the one with sync_inbox in it).  Your data is copied
+The tool refuses a database that already holds tables it does not expect.  Your business data
+and the offline add-on's table sync_inbox may live together in one database (ADR-0009); any other
+table means this is not the database of this file.  Your data is copied
 exactly as it is: no value is changed, and no value is ever printed.
 It ends with PASS (exit code 0) or FAIL (exit code 1) and says what to do next.
 """
@@ -82,6 +83,7 @@ READBACK_ROWS = 200  # rows read back from Turso per request (fewer when the row
 READBACK_BYTES = 400_000
 LONG_READ_TIMEOUT = 90.0  # seconds to wait for one answer (a big index can take a while)
 REHEARSAL = "_ams_import_rehearsal"  # the only tables this tool ever makes and drops by itself
+SHARED_TABLES = frozenset({"sync_inbox"})  # the offline add-on's inbox shares the database (ADR-0009)
 
 INTRO = """\
 
@@ -587,7 +589,14 @@ def main(argv=None, environ=None, stdout=None, ask_hidden=None) -> int:
         say(f"[6/{STEPS}] Checking the copy")
         print("      Tables, indexes and totals ".ljust(40, ".") + " ", end="", file=out, flush=True)
         line_open[0] = True
-        detail, sizes = check_totals(client, con, plan)
+        detail, sizes, sums = check_totals(client, con, plan)
+        if sums and args.quick:
+            raise Failed(
+                f"The two sides add up {len(sums)} thing(s) differently:\n"
+                + "\n".join(f"  - {p}" for p in sums[:6])
+                + "\nWith --quick nothing reads the rows back, so this copy cannot be proven.",
+                "Run the same command again WITHOUT --quick: every row is read back and compared, and that is the real proof.",
+            )
         good(detail)
         if args.quick:
             say("      Reading every row back: skipped (you asked for --quick)")
@@ -595,6 +604,11 @@ def main(argv=None, environ=None, stdout=None, ask_hidden=None) -> int:
             say("      Reading every row back from Turso and comparing it with your file")
             check_rows(client, con, plan, sizes, say)
             say(f"      OK   ({plan.total_rows:,} rows compared, value by value, kind by kind)")
+            if sums:
+                say("      NOTE: every row is identical, yet these sums answered differently on the two sides:")
+                for problem in sums:
+                    say(f"        - {problem}")
+                say("            The rows are the proof; a sum is only a shortcut. The copy is correct.")
 
     except Failed as failure:
         return fail(failure.what, failure.hint)
@@ -656,12 +670,17 @@ def look_at_target(client, plan: Plan) -> Target:
     if complete:
         parts.append(f"{complete} table{'' if complete == 1 else 's'} already complete")
     target.summary = ", ".join(parts)
-    extras = sorted(n for n, kind in target.present.items() if kind == "table" and n not in mine and not n.startswith(REHEARSAL))
+    extras = sorted(
+        n
+        for n, kind in target.present.items()
+        if kind == "table" and n not in mine and not n.startswith(REHEARSAL) and n not in SHARED_TABLES
+    )
     if extras:
         raise Failed(
             "This Turso database already holds other tables: " + ", ".join(extras[:8]) + (" ..." if len(extras) > 8 else "") + ".",
-            "Your business data should have a database of its own (with its own token), so that nothing else can see or change it.\n"
-            "Create a new, empty database on the Turso website and run this again with its address and token.",
+            "Only your business data and the offline add-on's table sync_inbox belong in this database (they share it on purpose).\n"
+            "Any other table means this is not the database of this file: create a new, empty database on the "
+            "Turso website and run this again with its address and token.",
         )
     return target
 
@@ -706,7 +725,13 @@ def copy_everything(client, con, plan: Plan, target: Target, say, stats: Stats, 
 
 
 def check_totals(client, con, plan: Plan):
-    """Names and totals.  Returns ``(what to say, {table name: average bytes per row})``."""
+    """Names and totals.  Returns ``(what to say, {table name: average bytes per row}, sum problems)``.
+
+    A missing object or a query Turso refuses still raises Failed: that is proof of damage.  A
+    difference in the sums alone is only returned, because reading every row back - the real proof -
+    runs next and settles it: the two database engines can add up decimal columns differently even
+    when every value is the same (seen on real Turso, 2026-12-24).
+    """
     wanted = (
         {("table", t.name) for t in plan.tables}
         | {("index", n) for n, _t, _s in plan.indexes}
@@ -721,11 +746,19 @@ def check_totals(client, con, plan: Plan):
             "Nothing was deleted. Send me this whole output, and do not use this database for anything yet.",
         )
     problems, sizes = [], {}
+    counters_wrong = []
     if plan.sequences:
         counters = dict(client.execute("SELECT name, seq FROM sqlite_sequence").rows)
         for name, seq in plan.sequences.items():
             if counters.get(name) != seq:
-                problems.append(f'"{name}": the next-number counter is {counters.get(name)} in Turso, {seq} in your file')
+                counters_wrong.append(f'"{name}": the next-number counter is {counters.get(name)} in Turso, {seq} in your file')
+    if counters_wrong:
+        # The id counters are not part of any row, so reading the rows back would never see this.
+        raise Failed(
+            "The copy is NOT identical to your file in "
+            f"{len(counters_wrong)} table(s):\n" + "\n".join(f"  - {p}" for p in counters_wrong),
+            "Nothing was deleted. Send me this whole output, and do not use this database for anything yet.",
+        )
     for start in range(0, len(plan.tables), 10):
         group = plan.tables[start : start + 10]
         mine = [fingerprint_local(con, t) for t in group]
@@ -739,11 +772,13 @@ def check_totals(client, con, plan: Plan):
             if values != theirs:
                 problems.append(describe_difference(table, values, theirs, sums))
     if problems:
-        raise Failed(
-            f"The copy is NOT identical to your file in {len(problems)} table(s):\n" + "\n".join(f"  - {p}" for p in problems[:6]),
-            "Nothing was deleted. Send me this whole output, and do not use this database for anything yet.",
+        detail = (
+            f"{plural(len(plan.tables), 'table')}, {plural(plan.total_rows, 'row')}: counts, kinds, lengths and indexes equal; "
+            f"{len(problems)} sum difference(s) to check row by row"
         )
-    return f"{plural(len(plan.tables), 'table')}, {plural(plan.total_rows, 'row')}: counts, kinds, lengths, totals and indexes equal", sizes
+    else:
+        detail = f"{plural(len(plan.tables), 'table')}, {plural(plan.total_rows, 'row')}: counts, kinds, lengths, totals and indexes equal"
+    return detail, sizes, problems
 
 
 def check_rows(client, con, plan: Plan, sizes: dict, say) -> None:
