@@ -1,6 +1,6 @@
 # 10 · Master Change Log (APPEND-ONLY)
 
-> Last updated: 2026-12-23 · Doc version: 1.0.7
+> Last updated: 2026-12-24 · Doc version: 1.0.8
 
 > **LIVING DOCUMENT — APPEND ONLY.** Every change to the app adds one entry
 > at the **bottom** of the active section. Never edit or delete old entries.
@@ -50,3 +50,4 @@
 2026-12-22 · Offline-entry add-on, stage 1 of the owner's choice to make Turso the ERP's main database: tools/turso_import.py copies an SQLite backup into a NEW, EMPTY Turso database (hidden prompts for the address and token; reads the file read-only; rehearses its commands on test tables; copies tables, rows, indexes, views, triggers and id counters; then proves the copy by reading every row back and comparing it value by value); TursoClient.batch() gained an optional setup list; the ERP itself is unchanged and still uses its own SQLite file (ADR-0007 stands) · CHG-0022 / BL-022 / arena/5136e26e-ams-turso · SDLC/07_TESTING_QA.md, SDLC/08_SECURITY_ACCESS.md, SDLC/09_OPERATIONS_RUNBOOK.md
 2026-12-22 · Offline-entry add-on step 5 of 6: the device side (offline pages, service worker, install manifest, the browser queue that sends by itself and on Sync Now, the Online / Offline (Queued: N) / Syncing... badge); amount limit Rs 9,999,999,999,999.99; one core file touched (templates/layout.html, 2 include lines); 560 offline-sync tests · CHG-0023 / arena/5136e26e-ams-turso · SDLC/03, 05, 07, 08, 09
 2026-12-23 · Offline-entry add-on step 6 of 6: the go-live checklist for PythonAnywhere (runbook "Going live"), tools/pa_where.py (finds the live site; read-only) and tools/turso_peek.py (looks inside the Turso inbox; read-only); 677 offline-sync tests; no add-on file, ERP table, route or page changed · CHG-0024 / arena/5136e26e-ams-turso · 03_ARCHITECTURE_DESIGN.md, 07_TESTING_QA.md, 08_SECURITY_ACCESS.md, 09_OPERATIONS_RUNBOOK.md
+2026-12-24 · ADR-0009 (stage 2 of BL-022): the ERP's main database moves to Turso behind a switch — APP_DB_BACKEND with sqlite staying the default and turso opt-in, one database for the ERP tables plus sync_inbox, our own thread-free requests driver as a small SQLAlchemy dialect; sqlalchemy-libsql, pylibsql-community and libsql rejected with reasons; no code changed · CHG-0025 / arena/5136e26e-ams-turso · 10_CHANGELOG.md

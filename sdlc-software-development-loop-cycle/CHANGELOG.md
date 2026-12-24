@@ -1,7 +1,7 @@
 ---
 title: Changelog (append-only, newest first)
-doc_version: 1.0.18
-last_updated: 2026-12-23
+doc_version: 1.0.19
+last_updated: 2026-12-24
 owner: UNVERIFIED
 status: living
 update_triggers: every change to the app
@@ -10,6 +10,14 @@ update_triggers: every change to the app
 # Changelog
 
 Newest at top. Append-only — never rewrite or delete entries.
+
+## CHG-0025 — 2026-12-24 — docs
+
+- **Summary:** Stage 2 of BL-022 (the owner's direction: Turso becomes the ERP's main database): **ADR-0009 records the decision before any core file is touched** — an `APP_DB_BACKEND` switch with `sqlite` staying the default and `turso` opt-in; one Turso database holding both the ERP's tables and `sync_inbox` (the add-on's two environment variables, unchanged); our own thread-free `requests` driver as a small SQLAlchemy dialect. Three ready-made packages were researched on PyPI/GitHub on 2026-12-24 and rejected with reasons: `sqlalchemy-libsql` 0.2.0 (its engine dependency `libsql-experimental` was deprecated 2025-06-10, its repository archived 2025-06-11, self-described "not production grade"), `pylibsql-community` 0.2.0 (needs Python ≥3.12 while PythonAnywhere has 3.10; Pre-Alpha; built on `httpx`), official `libsql` 0.1.11 (no SQLAlchemy dialect; a Rust extension). No code, route, table or tool changed; ADR-0007 stands untouched until the staged trial passes.
+- **Files touched:** new `adr/0009-erp-main-db-turso-behind-a-switch.md`; `21_ROADMAP_AND_BACKLOG.md` (BL-022 progress + history row), `SDLC_LOOP_LOG.md`, `CHANGELOG.md`, `SDLC/10_CHANGELOG.md`. No code file and no core ERP file.
+- **Verification:** `check_docs.sh` PASS (32 root docs, 10 ADRs, 6 templates); docs-only change — no test reads these files, so the test suite is untouched.
+- **Docs updated:** `adr/0009-erp-main-db-turso-behind-a-switch.md` (new), `21_ROADMAP_AND_BACKLOG.md`, `SDLC_LOOP_LOG.md`, `CHANGELOG.md`, `SDLC/10_CHANGELOG.md`.
+- **Author:** AI agent (Arena)
 
 ## CHG-0024 — 2026-12-23 — feat
 
