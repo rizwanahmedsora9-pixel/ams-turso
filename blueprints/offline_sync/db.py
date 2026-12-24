@@ -296,6 +296,15 @@ class TursoClient:
                 raise _query_error(step_errors[step], step - lead - 1 if lead < step <= lead + count else None)
         return [self._parse(lambda i=i: _result_set(step_results[i])) for i in range(lead + 1, lead + count + 1)]
 
+    def stream(self) -> "Stream":
+        """A stateful stream on this client's session: one transaction, many POSTs.
+
+        Unlike the client itself (which closes its stream in every request), the
+        stream keeps a baton so BEGIN ... COMMIT can span several round trips —
+        what SQLAlchemy needs.  See :class:`Stream`.
+        """
+        return Stream(self)
+
     def close(self) -> None:
         """Release the connection.  Safe to call any number of times."""
         if self._closed:
@@ -335,14 +344,28 @@ class TursoClient:
         if self._closed:
             raise TursoError("This database connection is already closed.")
         body = {"requests": wire_requests + [{"type": "close"}]}  # close = nothing stays open on the server
+        results, _reply = self._post(self.url + PIPELINE_PATH, body)
+        return results[: len(wire_requests)]  # one result per request, not counting close
+
+    def _post(self, url: str, body: dict) -> tuple:
+        """POST one pipeline body; return ``(results, reply)``.
+
+        Shared by the stateless pipeline above and by :class:`Stream` — same
+        timeouts, same retries-while-opening, same token-safe error messages.
+        """
         started = time.monotonic()
         try:
             response = self._session.post(
-                self.url + PIPELINE_PATH, json=body, timeout=self._timeout, allow_redirects=False
+                url, json=body, timeout=self._timeout, allow_redirects=False
             )
         except self._requests.exceptions.RequestException as exc:
             raise self._connection_problem(exc) from exc
-        log.debug("turso %s: %d request(s) in %.0f ms", self.host, len(wire_requests), (time.monotonic() - started) * 1000)
+        log.debug(
+            "turso %s: %d request(s) in %.0f ms",
+            self.host,
+            len(body.get("requests") or ()),
+            (time.monotonic() - started) * 1000,
+        )
 
         if response.status_code != 200:
             raise self._http_problem(response)
@@ -353,9 +376,9 @@ class TursoClient:
                 f"{self.host} did not answer in the expected format. Is that the database address (TURSO_DATABASE_URL)?"
             ) from None
         results = data.get("results") if isinstance(data, dict) else None
-        if not isinstance(results, list) or len(results) < len(wire_requests):
+        if not isinstance(results, list) or len(results) < len(body.get("requests") or ()):
             raise TursoConnectionError(f"{self.host} sent an unexpected reply. {self._detail(response)}".strip())
-        return results[: len(wire_requests)]
+        return results[: len(body["requests"])], data
 
     def _connection_problem(self, exc: Exception) -> TursoConnectionError:
         errors = self._requests.exceptions
@@ -410,6 +433,79 @@ class TursoClient:
         if status >= 500:
             return TursoConnectionError(f"Turso had a server problem (HTTP {status}). {detail}".strip())
         return TursoConnectionError(f"Turso answered HTTP {status}. {detail}".strip())
+
+
+# ------------------------------------------- one transaction, many POSTs ----
+class Stream:
+    """A stateful server stream (a "baton") so one transaction can span POSTs.
+
+    The plain client closes its stream in every request: perfect for the
+    offline queue, impossible for SQLAlchemy, which sends ``BEGIN``, then the
+    statements, then ``COMMIT`` as separate round trips.  The HTTP v2 spec ties
+    a stream together with a baton — the server returns one, the client sends
+    it back, and everything said on that stream lands on the same server-side
+    connection (and therefore inside one transaction).
+
+    The baton rotates on every response, so requests must go one at a time:
+    this class is single-threaded on purpose, exactly like the connection it
+    belongs to.  It belongs to one DBAPI connection; SQLAlchemy drives it from
+    a single request thread.
+    """
+
+    def __init__(self, client: "TursoClient"):
+        self._client = client
+        self._baton = None
+        self._base = None  # sticky address, when the server names one for this stream
+
+    @property
+    def opened(self) -> bool:
+        """True while the server still holds this stream."""
+        return self._baton is not None
+
+    def send(self, requests: list, close: bool = False) -> list:
+        """Run ``requests`` on the stream in one POST; ``close=True`` ends it.
+
+        Returns one result per request, like ``_pipeline``.  The first call
+        starts the stream (``baton: null``); every later call carries the baton
+        the server handed back.  An HTTP error means the stream is gone
+        (the spec says so); the caller decides whether to start over.
+        """
+        client = self._client
+        if client.closed:
+            raise TursoError("This database connection is already closed.")
+        wire = list(requests)
+        if close:
+            wire.append({"type": "close"})
+        if not wire:
+            return []
+        body = {"baton": self._baton, "requests": wire}
+        url = (self._base or client.url) + PIPELINE_PATH
+        results, reply = client._post(url, body)
+        baton = reply.get("baton")
+        base = reply.get("base_url")
+        if close or not baton:  # baton None = the server closed the stream
+            self._baton = None
+            self._base = None
+        else:
+            self._baton = baton
+            if base:
+                self._base = base
+        return results[: len(requests)]  # one result per request, not counting close
+
+    def close(self) -> None:
+        """End the stream, best effort — used when a connection is cleaned up.
+
+        An open transaction on the stream is rolled back by the server, which
+        is exactly what "close" should mean here.
+        """
+        if self._baton is None:
+            return
+        try:
+            self.send([], close=True)
+        except TursoError:
+            # The server may have expired the stream already; nothing to keep.
+            self._baton = None
+            self._base = None
 
 
 # ------------------------------------------------ choosing the right client ----

@@ -9,18 +9,28 @@ It is written from the protocol description (libsql docs/HTTP_V2_SPEC.md and
 HRANA_3_SPEC.md), NOT from the client code, and it is strict: a malformed
 request gets HTTP 400, so a client mistake shows up as a failing test.
 
-Test knobs:
+    Test knobs:
     fake.requests_seen      every POST received (path, headers, parsed JSON)
     fake.queue_response()   answer the next POST with a canned status/body
     fake.delay              seconds to wait before answering (timeout tests)
     enforce_foreign_keys    True = every new connection starts with ``PRAGMA foreign_keys = ON``.
                             The hosted Turso may do exactly that (reports say it does; the libSQL docs
                             say "off"), so the tools are tested in BOTH worlds.
+
+    Two protocol dialects share this server, told apart by the request body:
+    no ``baton`` key   = the stateless client (tools, offline queue): one
+                         connection per POST, every pipeline must end with close.
+    ``baton`` key      = the stateful stream (the ORM driver): the baton ties
+                         POSTs to ONE server-side connection, so BEGIN and
+                         COMMIT can be in different POSTs — exactly what the
+                         HTTP v2 spec describes.  Unknown/expired batons get
+                         HTTP 400, like the real server.
 """
 from __future__ import annotations
 
 import base64
 import json
+import secrets
 import sqlite3
 import threading
 import time
@@ -94,6 +104,8 @@ class FakeTurso:
         self._httpd = None
         self._thread = None
         self.port = None
+        self._streams = {}  # baton -> sqlite3 connection (stateful mode)
+        self._streams_lock = threading.Lock()
 
     # -- lifecycle ----------------------------------------------------------
     def start(self):
@@ -150,6 +162,14 @@ class FakeTurso:
         return self
 
     def stop(self):
+        with self._streams_lock:
+            streams = list(self._streams.values())
+            self._streams.clear()
+        for con in streams:  # never leave an open handle on the temp file
+            try:
+                con.close()
+            except Exception:
+                pass
         if self._httpd:
             self._httpd.shutdown()
             self._httpd.server_close()
@@ -177,34 +197,90 @@ class FakeTurso:
         return sqlite3.connect(self.db_path)
 
     # -- protocol -----------------------------------------------------------
+    def _new_connection(self):
+        con = sqlite3.connect(self.db_path, timeout=10, isolation_level=None)  # one connection = one stream
+        if self.enforce_foreign_keys:
+            con.execute("PRAGMA foreign_keys = ON")
+        return con
+
+    @staticmethod
+    def _new_baton():
+        # The spec: baton values must be unpredictable and different every time.
+        return secrets.token_urlsafe(24)
+
+    def _drop_stream_locked(self, con):
+        """Remove every baton that points at ``con`` (caller holds the lock)."""
+        for key, value in list(self._streams.items()):
+            if value is con:
+                del self._streams[key]
+
+    def _run_requests(self, con, requests):
+        """Run the pipeline's requests in order; return (results, saw_close)."""
+        results = []
+        saw_close = False
+        for request in requests:
+            kind = request.get("type")
+            try:
+                if kind == "execute":
+                    response = {"type": "execute", "result": self._execute(con, request.get("stmt"))}
+                elif kind == "batch":
+                    response = {"type": "batch", "result": self._batch(con, request.get("batch"))}
+                elif kind == "close":
+                    response = {"type": "close"}
+                    saw_close = True
+                else:
+                    raise BadRequest(f"unsupported request type {kind!r}")
+                results.append({"type": "ok", "response": response})
+            except SqlFailure as failure:
+                results.append({"type": "error", "error": {"message": failure.message, "code": failure.code}})
+        return results, saw_close
+
     def _run_pipeline(self, body):
         if not isinstance(body, dict) or not isinstance(body.get("requests"), list):
             raise BadRequest("body must be an object with a 'requests' list")
         requests = body["requests"]
-        if not requests or requests[-1].get("type") != "close":
-            raise BadRequest("this test server requires every pipeline to end with 'close'")
-        con = sqlite3.connect(self.db_path, timeout=10, isolation_level=None)  # one connection = one stream
-        if self.enforce_foreign_keys:
-            con.execute("PRAGMA foreign_keys = ON")
+        if not requests:
+            raise BadRequest("the 'requests' list is empty")
+
+        if "baton" not in body:
+            # Stateless mode (the tools, the offline queue): one connection per
+            # POST, nothing stays open — every pipeline must end with close.
+            if requests[-1].get("type") != "close":
+                raise BadRequest("this test server requires every pipeline to end with 'close'")
+            con = self._new_connection()
+            try:
+                results, _saw_close = self._run_requests(con, requests)
+                return {"baton": None, "base_url": None, "results": results}
+            finally:
+                con.close()  # an open transaction is rolled back, like a closed stream
+
+        # Stateful mode (the ORM driver): the baton ties POSTs to ONE
+        # connection, so BEGIN and COMMIT may arrive in different POSTs.
+        baton = body["baton"]
+        if baton is None:
+            con = self._new_connection()
+        else:
+            with self._streams_lock:
+                con = self._streams.get(baton)
+            if con is None:
+                # The spec says an HTTP error kills the stream: 400, and the
+                # client must start over with baton null.
+                raise BadRequest("unknown or expired baton (the stream is gone)")
         try:
-            results = []
-            for request in requests:
-                kind = request.get("type")
-                try:
-                    if kind == "execute":
-                        response = {"type": "execute", "result": self._execute(con, request.get("stmt"))}
-                    elif kind == "batch":
-                        response = {"type": "batch", "result": self._batch(con, request.get("batch"))}
-                    elif kind == "close":
-                        response = {"type": "close"}
-                    else:
-                        raise BadRequest(f"unsupported request type {kind!r}")
-                    results.append({"type": "ok", "response": response})
-                except SqlFailure as failure:
-                    results.append({"type": "error", "error": {"message": failure.message, "code": failure.code}})
-            return {"baton": None, "base_url": None, "results": results}
-        finally:
-            con.close()  # an open transaction is rolled back, like a closed stream
+            results, saw_close = self._run_requests(con, requests)
+        except BadRequest:
+            with self._streams_lock:
+                self._drop_stream_locked(con)
+            con.close()
+            raise
+        with self._streams_lock:
+            self._drop_stream_locked(con)  # rotate: never hand out the same baton twice
+            token = None if saw_close else self._new_baton()
+            if token:
+                self._streams[token] = con
+        if saw_close:
+            con.close()  # close rolls back anything still open, like a real stream
+        return {"baton": token, "base_url": None, "results": results}
 
     def _execute(self, con, stmt):
         if not isinstance(stmt, dict) or not isinstance(stmt.get("sql"), str):
