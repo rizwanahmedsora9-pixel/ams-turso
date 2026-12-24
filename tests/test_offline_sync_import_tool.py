@@ -824,6 +824,55 @@ def test_a_float_in_an_untyped_column_is_stored_as_real_even_if_the_wire_sends_t
     assert differences(source, fake) == []
 
 
+def test_reset_drops_the_previous_copy_and_copies_everything_again(fake, source):
+    """--reset: the owner keeps the same address and token, but gets a fresh copy (after a
+    copy that failed its check).  Views go too, so they can be created again."""
+    code, text = run([source], env_for(fake))
+    assert code == 0, text
+    code, text = run([source, "--reset"], env_for(fake))
+    assert code == 0, text
+    assert "Reset: dropped 7 table(s) and 1 view(s) of the previous copy." in text
+    assert "304 rows to copy" in text  # re-read: nothing of this file is left, so it copies again
+    assert "PASS - the copy in Turso matches your file." in text
+    assert differences(source, fake) == []
+    # the second run really sent the rows again (the fake saw copy inserts in both runs)
+    assert len(insert_groups(fake)) >= 2
+
+
+def test_reset_keeps_the_offline_inbox(fake, source):
+    """ADR-0009: sync_inbox shares the database; --reset must never touch it.
+    The owner's real sequence: copy, the check creates sync_inbox, then --reset re-copies."""
+    code, text = run([source], env_for(fake))
+    assert code == 0, text
+    con = fake.db()
+    con.execute("CREATE TABLE sync_inbox (client_uuid TEXT PRIMARY KEY, payload TEXT)")
+    con.execute("INSERT INTO sync_inbox VALUES ('abc', 'keep me')")
+    con.commit()
+    con.close()
+    code, text = run([source, "--reset"], env_for(fake))
+    assert code == 0, text
+    assert "Reset: dropped 7 table(s) and 1 view(s) of the previous copy. sync_inbox was kept." in text
+    theirs = fake.db()
+    assert theirs.execute("SELECT * FROM sync_inbox").fetchall() == [("abc", "keep me")]
+    theirs.close()
+    assert differences(source, fake) == []
+
+
+def test_reset_refuses_a_database_that_holds_a_foreign_table(fake, source):
+    """--reset cannot become a way to destroy somebody else's table: the refusal comes first."""
+    con = fake.db()
+    con.execute("CREATE TABLE someone_elses (id INTEGER PRIMARY KEY, note TEXT)")
+    con.execute("INSERT INTO someone_elses VALUES (1, 'not mine')")
+    con.commit()
+    con.close()
+    code, text = run([source, "--reset"], env_for(fake))
+    assert code == 1 and "step 3 of 6" in text
+    assert "already holds other tables: someone_elses" in text
+    theirs = fake.db()
+    assert table_names(theirs) == ["someone_elses"]  # nothing was dropped
+    theirs.close()
+
+
 def test_a_sum_difference_alone_reads_every_row_back_and_still_passes(fake, source, monkeypatch):
     """Rows are the proof; a sum is only a shortcut.  Found on real Turso on 2026-12-24."""
     _perturb_sums(monkeypatch)

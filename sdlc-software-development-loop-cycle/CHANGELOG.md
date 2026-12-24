@@ -1,6 +1,6 @@
 ---
 title: Changelog (append-only, newest first)
-doc_version: 1.0.21
+doc_version: 1.0.22
 last_updated: 2026-12-24
 owner: UNVERIFIED
 status: living
@@ -10,6 +10,14 @@ update_triggers: every change to the app
 # Changelog
 
 Newest at top. Append-only — never rewrite or delete entries.
+
+## CHG-0028 — 2026-12-24 — feat
+
+- **Summary:** `tools/turso_import.py --reset` — after a copy that failed its check, the owner keeps the **same address and the same token**: the flag drops **this file's** tables and views first (step 3 prints what it dropped; `sync_inbox` is kept; a foreign table still refuses **before** anything is dropped) and then copies everything again. The database is emptied in place — no new database, exactly as the owner asked ("delete its all tables and data, reset it — we have saved its token n url").
+- **Files touched:** `tools/turso_import.py` (`--reset`, `reset_previous_copy`, step-3 wiring, top docstring), `tests/test_offline_sync_import_tool.py` (+3 tests). No core ERP file.
+- **Verification:** import suite `96 passed`; add-on suite `686 passed, 1 skipped`; `check_docs.sh` PASS.
+- **Docs updated:** `05_SRS_FUNCTIONAL_AND_NFR.md` (FR-077), `04_FEATURE_CATALOG.md` (F-135 command), `REQUIREMENTS_TRACEABILITY.md` (NFR-013), `KNOWN_ISSUES_AND_TECH_DEBT.md` (KI-023), `SDLC/09_OPERATIONS_RUNBOOK.md`, `SDLC_LOOP_LOG.md`, `SDLC/10_CHANGELOG.md`, `CHANGELOG.md`.
+- **Author:** AI agent (Arena)
 
 ## CHG-0027 — 2026-12-24 — fix
 
