@@ -92,8 +92,14 @@ def looks_like_a_project(folder: Path) -> bool:
     return any((folder / mark).exists() for mark in PROJECT_MARKS)
 
 
-def folders_named_in(text: str, home: Path) -> list:
-    """The existing project folders that the WSGI file mentions (only folders that exist are ever returned)."""
+def folders_named_in(text: str, home: Path, include_home: bool = False) -> list:
+    """The existing project folders that the WSGI file mentions (only folders that exist are ever returned).
+
+    The home folder itself counts only when ``include_home`` is set: a WSGI file often mentions home
+    for something else, so the caller asks a second time (home allowed) only when nothing else was
+    found.  That is how a project checked out straight into home (``project_home = "/home/me"``) is
+    recognised as the live folder (found on the owner's real account, 2026-12-24).
+    """
     found = []
     for raw in string_literals(text):
         raw = raw.strip()
@@ -103,7 +109,7 @@ def folders_named_in(text: str, home: Path) -> list:
         try:
             if folder.is_file() and folder.suffix == ".py":
                 folder = folder.parent  # e.g. exec(open("/home/me/ams/wsgi.py").read())
-            if folder.is_dir() and folder != home and looks_like_a_project(folder) and folder not in found:
+            if folder.is_dir() and (include_home or folder != home) and looks_like_a_project(folder) and folder not in found:
                 found.append(folder)
         except OSError:
             continue
@@ -336,14 +342,23 @@ def find_virtualenvs(home: Path, folder: Path | None) -> list:
 
 # ----------------------------------------------------------- the report ----
 def build_report(home: Path, wsgi_pattern: str, folder_option: Path | None) -> dict:
-    wsgi = []
+    scanned = []  # (path, text or None, error or None) in the order the files were found
     for path in find_wsgi_files(wsgi_pattern):
         try:
-            text = path.read_text(encoding="utf-8", errors="replace")
+            scanned.append((path, path.read_text(encoding="utf-8", errors="replace"), None))
         except OSError as exc:  # e.g. no permission: say so instead of stopping
-            wsgi.append({"path": path, "unreadable": exc.strerror or type(exc).__name__, "folders": [], "turso": None})
-            continue
-        wsgi.append({"path": path, "folders": folders_named_in(text, home), "turso": turso_settings_in(text)})
+            scanned.append((path, None, exc.strerror or type(exc).__name__))
+    wsgi = []
+    for path, text, error in scanned:
+        if error:
+            wsgi.append({"path": path, "unreadable": error, "folders": [], "turso": None})
+        else:
+            wsgi.append({"path": path, "folders": folders_named_in(text, home), "turso": turso_settings_in(text)})
+    if not any(item["folders"] for item in wsgi):
+        # Nothing else was named: ask again with the home folder allowed (project_home = "/home/me").
+        for item, (_path, text, _error) in zip(wsgi, scanned):
+            if text is not None:
+                item["folders"] = folders_named_in(text, home, include_home=True)
     live = folder_option
     if live is None:
         for item in wsgi:

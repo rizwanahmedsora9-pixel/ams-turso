@@ -1,6 +1,6 @@
 ---
 title: Roadmap and Backlog
-doc_version: 1.0.6
+doc_version: 1.0.7
 last_updated: 2026-12-24
 owner: UNVERIFIED
 status: living
@@ -51,7 +51,7 @@ timeline
 | BL-019 | Offline waves 2-4 (proposed; owner confirmed only the pilot): client payments + expenses; direct sales + bookings; deliveries + GRN + stock counts | C | ADR-0007 |
 | BL-020 | Decide what happens to old `posted` / `rejected` rows in Turso (cleanup routine; the inbox is outside the ERP backups) | S | SEC-011, SEC-013, R-016 |
 | BL-021 | Retry cap and an admin view for offline entries whose ERP step keeps failing (today they are retried on every sync and logged) | S | KI-020, R-021 |
-| BL-022 | Make Turso the ERP's main database (the owner's direction, 2026-12-22). Stage 1 = copy the old data (tool done, F-135). Stage 2 = ADR-0009 (amends ADR-0007), recorded 2026-12-24. Next, each needing the owner's OK: a config-switched database adapter behind the ORM (`APP_DB_BACKEND`: `sqlite` stays the default, `turso` opt-in), proven on the fake Turso; the file-based features (backup, restore, maintenance, health, void purge, tracking database) rewritten; a trial on a copy with the SQLite file kept as the way back; a fresh OK for every core file and every merge. Measured cost: a page runs 11 statements (median) and up to 2,641, each one a network round trip; `/add_direct_sale` is one transaction of 60 statements (Turso allows about 5 s per transaction) | L | KI-023, R-022, ADR-0007, ADR-0009 |
+| BL-022 | Make Turso the ERP's main database (the owner's direction, 2026-12-22). Stage 1 = copy the old data (tool done, F-135; first real run 2026-12-24: all rows copied, step 6 failed on sums, fixed by CHG-0026 - the owner's re-run pending). Stage 2 = ADR-0009 (amends ADR-0007), recorded 2026-12-24. Next, each needing the owner's OK: a config-switched database adapter behind the ORM (`APP_DB_BACKEND`: `sqlite` stays the default, `turso` opt-in), proven on the fake Turso; the file-based features (backup, restore, maintenance, health, void purge, tracking database) rewritten; a trial on a copy with the SQLite file kept as the way back; a fresh OK for every core file and every merge. Measured cost: a page runs 11 statements (median) and up to 2,641, each one a network round trip; `/add_direct_sale` is one transaction of 60 statements (Turso allows about 5 s per transaction) | L | KI-023, R-022, ADR-0007, ADR-0009 |
 
 ## 3. Recently delivered (context)
 
@@ -70,3 +70,4 @@ Offline-entry add-on step 4 (2026-12-22, CHG-0021): `/api/sync` and the post ste
 | 2026-12-22 | BL-017 done (offline add-on step 5, device side) | AI agent (Arena) | CHG-0023 |
 | 2026-12-23 | BL-018 written (go-live checklist and helpers); the live run is the owner's | AI agent (Arena) | CHG-0024 |
 | 2026-12-24 | BL-022 stage 2: ADR-0009 written (switch, one database, our own driver); stage 1 copy still the owner's run | AI agent (Arena) | CHG-0025 |
+| 2026-12-24 | BL-022 stage 1 first real run: copy stopped at step 6 on sums; CHG-0026 makes the row-by-row read the proof | AI agent (Arena) | CHG-0026 |

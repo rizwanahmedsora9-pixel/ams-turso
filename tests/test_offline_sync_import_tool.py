@@ -481,20 +481,37 @@ def test_an_unexpected_crash_is_reported_without_the_token(fake, source, monkeyp
 
 
 # ---------------------------------------------------- what is in Turso ----
-def test_a_database_that_already_holds_other_tables_is_refused_and_not_touched(fake, source):
-    """The business data gets a database of its own (the sync_inbox one had its token shown outside the console)."""
+def test_a_database_that_already_holds_a_foreign_table_is_refused_and_not_touched(fake, source):
+    """A table nobody here made means this is not the database of this file: refuse it, touch nothing."""
+    con = fake.db()
+    con.execute("CREATE TABLE someone_elses (id INTEGER PRIMARY KEY, note TEXT)")
+    con.execute("INSERT INTO someone_elses VALUES (1, 'not mine')")
+    con.commit()
+    con.close()
+    code, text = run([source], env_for(fake))
+    assert code == 1 and "step 3 of 6" in text
+    assert "already holds other tables: someone_elses" in text and "new, empty database" in text
+    theirs = fake.db()
+    assert table_names(theirs) == ["someone_elses"]  # nothing was added
+    assert theirs.execute("SELECT * FROM someone_elses").fetchall() == [(1, "not mine")]
+    theirs.close()
+
+
+def test_the_offline_inbox_may_share_the_database_with_the_business_data(fake, source):
+    """ADR-0009: the ERP tables and sync_inbox live in ONE database, so the copy must not refuse the inbox."""
     con = fake.db()
     con.execute("CREATE TABLE sync_inbox (client_uuid TEXT PRIMARY KEY, payload TEXT)")
     con.execute("INSERT INTO sync_inbox VALUES ('abc', 'keep me')")
     con.commit()
     con.close()
     code, text = run([source], env_for(fake))
-    assert code == 1 and "step 3 of 6" in text
-    assert "already holds other tables: sync_inbox" in text and "new, empty database" in text
+    assert code == 0, text
+    assert "PASS - the copy in Turso matches your file." in text
     theirs = fake.db()
-    assert table_names(theirs) == ["sync_inbox"]  # nothing was added
-    assert theirs.execute("SELECT * FROM sync_inbox").fetchall() == [("abc", "keep me")]
+    assert theirs.execute("SELECT * FROM sync_inbox").fetchall() == [("abc", "keep me")]  # the inbox is untouched
+    assert "client" in table_names(theirs)  # and the business data arrived
     theirs.close()
+    assert differences(source, fake) == []
 
 
 def test_a_table_with_more_rows_than_the_file_is_refused_and_nothing_is_added(fake, source):
@@ -724,13 +741,13 @@ def _corrupt(monkeypatch, table, change, which=3):
 @pytest.mark.parametrize(
     "table, which, change, expected",
     [
-        ("client", 3, lambda a: a[:1] + [a[1] + "!"] + a[2:], "text length differs"),  # name gets one character longer
-        ("client", 3, lambda a: a[:3] + [a[3] + 0.5] + a[4:], "decimal total differs"),  # balance 5.0 -> 5.5
-        ("client", 3, lambda a: a[:2] + [str(a[2]).encode()] + a[3:], "texts differs"),  # a phone number stored as bytes
-        ("client", 3, lambda a: a[:4] + [b"\x01\x02\x03\x04"] + a[5:], "text length differs"),  # photo 3 bytes -> 4 bytes
-        ("client", 3, lambda a: a[:2] + [None] + a[3:], "texts differs"),  # a phone number lost
-        ("kv", 0, lambda a: [a[0], 1], "whole numbers differs"),  # a column without a type keeps the kind it is given: 1.5 became 1
-        ("kv", 0, lambda a: [a[0], "1.5"], "decimal numbers differs"),  # ... or became the text "1.5"
+        ("client", 3, lambda a: a[:1] + [a[1] + "!"] + a[2:], 'column "name": both are text, but they are not the same'),  # name gets one character longer
+        ("client", 3, lambda a: a[:3] + [a[3] + 0.5] + a[4:], 'column "balance": both are a decimal number, but they are not the same'),  # balance 5.0 -> 5.5
+        ("client", 3, lambda a: a[:2] + [str(a[2]).encode()] + a[3:], "your file has text, Turso has a blob"),  # a phone number stored as bytes
+        ("client", 3, lambda a: a[:4] + [b"\x01\x02\x03\x04"] + a[5:], 'column "photo": both are a blob, but they are not the same'),  # photo 3 bytes -> 4 bytes
+        ("client", 3, lambda a: a[:2] + [None] + a[3:], "your file has text, Turso has empty (NULL)"),  # a phone number lost
+        ("kv", 0, lambda a: [a[0], 1], "your file has a decimal number, Turso has a whole number"),  # a column without a type keeps the kind it is given: 1.5 became 1
+        ("kv", 0, lambda a: [a[0], "1.5"], "your file has a decimal number, Turso has text"),  # ... or became the text "1.5"
     ],
     ids=["longer-text", "other-decimal", "text-became-blob", "longer-blob", "lost-value", "decimal-became-whole", "decimal-became-text"],
 )
@@ -748,6 +765,52 @@ def test_a_real_number_stored_as_a_whole_number_in_a_decimal_column_is_not_a_dif
     code, text = run([source], env_for(fake))
     assert code == 0, text
     assert differences(source, fake) == []
+
+
+def _perturb_sums(monkeypatch):
+    """Make Turso's sum query answer one more than the file's, without touching a single row.
+
+    This is what the first real run ran into on 2026-12-24: the two database engines add up decimal
+    columns differently even though every value is identical.  The fake can only fake it by force.
+    """
+    real = FakeTurso._execute
+
+    def wrapper(self, con, stmt):
+        result = real(self, con, stmt)
+        sql = stmt.get("sql", "") if isinstance(stmt, dict) else ""
+        if "SUM(typeof(" in sql and result["rows"]:
+            for cell in reversed(result["rows"][0]):
+                if isinstance(cell, dict) and cell.get("type") == "integer":
+                    cell["value"] = str(int(cell["value"]) + 1)
+                    break
+                if isinstance(cell, dict) and cell.get("type") == "float":
+                    cell["value"] = cell["value"] + 1
+                    break
+        return result
+
+    monkeypatch.setattr(FakeTurso, "_execute", wrapper)
+
+
+def test_a_sum_difference_alone_reads_every_row_back_and_still_passes(fake, source, monkeypatch):
+    """Rows are the proof; a sum is only a shortcut.  Found on real Turso on 2026-12-24."""
+    _perturb_sums(monkeypatch)
+    code, text = run([source], env_for(fake))
+    assert code == 0, text
+    assert "sum difference(s) to check row by row" in text
+    assert "Reading every row back from Turso" in text
+    assert "rows compared, value by value, kind by kind" in text
+    assert "NOTE: every row is identical" in text and "The rows are the proof" in text
+    assert "PASS - the copy in Turso matches your file." in text
+    assert differences(source, fake) == []
+
+
+def test_quick_refuses_to_pass_when_the_sums_differ(fake, source, monkeypatch):
+    """--quick skips the rows, so with a sum difference there is no proof left to give."""
+    _perturb_sums(monkeypatch)
+    code, text = run([source, "--quick"], env_for(fake))
+    assert code == 1 and "step 6 of 6" in text
+    assert "WITHOUT --quick" in text
+    assert "PASS" not in text
 
 
 # What the totals cannot see - the same length, the same sums - only reading every row back can:
@@ -894,7 +957,8 @@ def test_a_wrong_row_number_is_caught(fake, source, monkeypatch):
     _corrupt(monkeypatch, "loose", lambda a: [a[0] + 1000] + a[1:], which=0)  # the table has no key column: only the row number is copied
     code, text = run([source], env_for(fake))
     assert code == 1 and "step 6 of 6" in text and '"loose"' in text
-    assert "the smallest row number differs" in text  # the totals notice, before the row-by-row check even starts
+    # A sum difference defers to the rows (they are the proof), and the rows name the wrong row number.
+    assert 'column "rowid": both are a whole number, but they are not the same' in text
 
 
 def test_a_missing_row_is_caught_by_the_count(fake, source, monkeypatch):
@@ -911,7 +975,10 @@ def test_a_missing_row_is_caught_by_the_count(fake, source, monkeypatch):
 
     monkeypatch.setattr(TursoClient, "batch", wrapper)
     code, text = run([source], env_for(fake))
-    assert code == 1 and "step 6 of 6" in text and "your file has 40 rows, Turso has 39" in text
+    assert code == 1 and "step 6 of 6" in text and '"order"' in text
+    # The missing row shifts every row number after it: the row-by-row check names it
+    # (the totals' row count difference is only a shortcut, and defers to the rows).
+    assert 'column "rowid": both are a whole number, but they are not the same' in text
 
 
 def test_a_missing_index_is_caught(fake, source, monkeypatch):

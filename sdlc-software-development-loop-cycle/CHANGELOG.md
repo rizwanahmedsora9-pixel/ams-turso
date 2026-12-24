@@ -1,6 +1,6 @@
 ---
 title: Changelog (append-only, newest first)
-doc_version: 1.0.19
+doc_version: 1.0.20
 last_updated: 2026-12-24
 owner: UNVERIFIED
 status: living
@@ -10,6 +10,14 @@ update_triggers: every change to the app
 # Changelog
 
 Newest at top. Append-only — never rewrite or delete entries.
+
+## CHG-0026 — 2026-12-24 — fix
+
+- **Summary:** Fixes from the owner's FIRST REAL RUN on PythonAnywhere (steps 1-7; `turso_check` PASSED 6/6, the copy failed at step 6): (1) `tools/turso_import.py` no longer fails on a totals/sums difference alone - the two database engines add decimal sums a couple apart even when every value is identical, so the sums are only a shortcut and **reading every row back is the proof** (all 48,849 rows compared value by value; a real difference still fails and names the row; with `--quick` a sum difference still fails and says to run without it). (2) The copy accepts `sync_inbox` next to the business data (ADR-0009: one database); any other table is still refused. (3) `tools/pa_where.py` recognises a project that lives in the home folder (`project_home = "/home/me"` - where the owner's site actually runs), asking home only when nothing else is named.
+- **Files touched:** `tools/turso_import.py`, `tools/pa_where.py`, `tests/test_offline_sync_import_tool.py` (+4 tests, 2 messages relocated), `tests/test_offline_sync_where_tool.py` (+1 test); docs below. No core ERP file.
+- **Verification:** add-on suite `680 passed, 1 skipped`; the two tool suites green (170 tests); end-to-end copy of the real 25 MB backup into the fake Turso: PASS in 39 s, 100 tables / 48,849 rows / 558 requests - the same numbers as the live run; `check_docs.sh` PASS.
+- **Docs updated:** `05_SRS_FUNCTIONAL_AND_NFR.md` (FR-077), `04_FEATURE_CATALOG.md` (F-135, F-136), `REQUIREMENTS_TRACEABILITY.md`, `KNOWN_ISSUES_AND_TECH_DEBT.md` (KI-021 resolved, KI-019/KI-023/KI-027 extended), `21_ROADMAP_AND_BACKLOG.md` (BL-022), `SDLC_LOOP_LOG.md`, `SDLC/10_CHANGELOG.md`, `SDLC/09_OPERATIONS_RUNBOOK.md`, `CHANGELOG.md`.
+- **Author:** AI agent (Arena)
 
 ## CHG-0025 — 2026-12-24 — docs
 
