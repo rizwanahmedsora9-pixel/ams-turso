@@ -746,10 +746,9 @@ def _corrupt(monkeypatch, table, change, which=3):
         ("client", 3, lambda a: a[:2] + [str(a[2]).encode()] + a[3:], "your file has text, Turso has a blob"),  # a phone number stored as bytes
         ("client", 3, lambda a: a[:4] + [b"\x01\x02\x03\x04"] + a[5:], 'column "photo": both are a blob, but they are not the same'),  # photo 3 bytes -> 4 bytes
         ("client", 3, lambda a: a[:2] + [None] + a[3:], "your file has text, Turso has empty (NULL)"),  # a phone number lost
-        ("kv", 0, lambda a: [a[0], 1], "your file has a decimal number, Turso has a whole number"),  # a column without a type keeps the kind it is given: 1.5 became 1
-        ("kv", 0, lambda a: [a[0], "1.5"], "your file has a decimal number, Turso has text"),  # ... or became the text "1.5"
+        ("kv", 0, lambda a: [a[0], 1], 'column "v": both are a decimal number, but they are not the same'),  # CAST(? AS REAL) keeps the column REAL: 1.5 became 1.0
     ],
-    ids=["longer-text", "other-decimal", "text-became-blob", "longer-blob", "lost-value", "decimal-became-whole", "decimal-became-text"],
+    ids=["longer-text", "other-decimal", "text-became-blob", "longer-blob", "lost-value", "decimal-became-whole"],
 )
 def test_a_copy_that_differs_by_one_value_is_caught_and_named(fake, source, monkeypatch, table, which, change, expected):
     _corrupt(monkeypatch, table, change, which=which)
@@ -765,6 +764,30 @@ def test_a_real_number_stored_as_a_whole_number_in_a_decimal_column_is_not_a_dif
     code, text = run([source], env_for(fake))
     assert code == 0, text
     assert differences(source, fake) == []
+
+
+def test_amounts_that_need_every_digit_survive_the_copy(fake, tmp_path):
+    """A value the ERP produced by arithmetic (22692.600000000002) must arrive in Turso
+    exactly: hosted Turso read JSON-number floats as 15 significant digits (2026-12-24).
+    The fake models that, so this fails if floats are sent as JSON numbers again."""
+    path = tmp_path / "files" / "artifacts.amsdb"
+    path.parent.mkdir()
+    con = sqlite3.connect(str(path))
+    con.executescript(
+        """
+        CREATE TABLE amount (id INTEGER PRIMARY KEY, note TEXT, value REAL);
+        CREATE TABLE num (id INTEGER PRIMARY KEY, value NUMERIC);
+        """
+    )
+    for i, v in enumerate([22692.600000000002, 1583.9999999999975, 9.094947017729282e-13, 0.1, 1.5, 5.0], 1):
+        con.execute("INSERT INTO amount(note, value) VALUES (?, ?)", (f"row {i}", v))
+        con.execute("INSERT INTO num(value) VALUES (?)", (v,))
+    con.commit()
+    con.close()
+    code, text = run([path], env_for(fake))
+    assert code == 0, text
+    assert "PASS - the copy in Turso matches your file." in text
+    assert differences(path, fake) == []
 
 
 def _perturb_sums(monkeypatch):
@@ -789,6 +812,16 @@ def _perturb_sums(monkeypatch):
         return result
 
     monkeypatch.setattr(FakeTurso, "_execute", wrapper)
+
+
+def test_a_float_in_an_untyped_column_is_stored_as_real_even_if_the_wire_sends_text(fake, source, monkeypatch):
+    """CAST(? AS REAL) pins the file's kind: hosted Turso read JSON-number floats as 15
+    significant digits (2026-12-24), and an untyped column has no affinity to convert a
+    text param - so the CAST does it, and the copy stays identical."""
+    _corrupt(monkeypatch, "kv", lambda a: [a[0], "1.5"], which=0)  # the float arrives as the text "1.5"
+    code, text = run([source], env_for(fake))
+    assert code == 0, text  # CAST turns it back into the file's real 1.5: the copy is identical
+    assert differences(source, fake) == []
 
 
 def test_a_sum_difference_alone_reads_every_row_back_and_still_passes(fake, source, monkeypatch):
@@ -855,7 +888,7 @@ def test_two_values_that_swapped_kinds_are_caught(fake, tmp_path, monkeypatch):
     code, text = run([path], env_for(fake))
     assert code == 1 and "step 6 of 6" in text
     assert "Tables, indexes and totals" in text and "OK   (1 table, 3 rows" in text  # the totals really were identical
-    assert 'column "a": your file has a whole number, Turso has a decimal number' in text
+    assert 'column "a": your file has a whole number, Turso has text' in text  # 7 became 7.0, and a float travels as text now
 
 
 def test_two_rows_that_swapped_their_contents_are_caught(fake, source, monkeypatch):

@@ -1,6 +1,6 @@
 ---
 title: Changelog (append-only, newest first)
-doc_version: 1.0.20
+doc_version: 1.0.21
 last_updated: 2026-12-24
 owner: UNVERIFIED
 status: living
@@ -10,6 +10,15 @@ update_triggers: every change to the app
 # Changelog
 
 Newest at top. Append-only — never rewrite or delete entries.
+
+## CHG-0027 — 2026-12-24 — fix
+
+- **Summary:** Root cause of the row difference in the first real copy (step 6: `"pending_bill", row number 51, column "amount"`): **hosted Turso read a JSON-number float as only 15 significant digits** — the file's `22692.600000000002` was stored as `22692.6` (the ±1–2 paisa sums were the same collapse landing either side of a rounding point). The file holds values like this wherever the ERP did arithmetic (47 in `pending_bill` alone). Fix: **floats now travel as text** (`repr()` keeps every digit; the column's affinity converts it exactly like a native bind — the same approach a shipped libSQL client fix uses), and in the import tool a float in an UNTYPED column (no affinity: text would stay text) is wrapped in `CAST(? AS REAL)`. NaN/infinity are still refused; integers already traveled as text.
+- **Files touched:** `blueprints/offline_sync/db.py` (`to_wire`), `tools/turso_import.py` (`Table.untyped`, `insert_statement`, `send_group`), `tests/offline_sync_fake_turso.py` (the fake now models the engine's 15-digit read of a JSON-number float, so sending floats as numbers fails the tests), `tests/test_offline_sync_db.py` (+2 tests), `tests/test_offline_sync_import_tool.py` (+2 tests, 2 messages). No core ERP file.
+- **Verification:** RED→GREEN on the real 25 MB backup: engine model + old encoder = FAIL at step 6 (9 sum differences, row-by-row names the value — the owner's live failure reproduced locally); with the fix = PASS, totals equal, all 48,849 rows identical, 558 requests. Add-on suite `683 passed, 1 skipped`. Text params verified column-by-column against the file's own schema: REAL/NUMERIC/FLOAT/INTEGER affinities and STRICT tables convert text exactly like a native bind; his file has no untyped columns at all.
+- **Important:** the database that already holds the copy keeps the 15-digit rows — the tool never rewrites rows it sent. A **NEW EMPTY database and one fresh copy** are required (the owner's next run).
+- **Docs updated:** `KNOWN_ISSUES_AND_TECH_DEBT.md` (KI-023 root cause + new-database requirement), `SDLC_LOOP_LOG.md`, `SDLC/10_CHANGELOG.md`, `SDLC/09_OPERATIONS_RUNBOOK.md`, `REQUIREMENTS_TRACEABILITY.md`, `CHANGELOG.md`.
+- **Author:** AI agent (Arena)
 
 ## CHG-0026 — 2026-12-24 — fix
 

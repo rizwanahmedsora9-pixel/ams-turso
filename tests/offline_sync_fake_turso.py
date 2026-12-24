@@ -52,7 +52,10 @@ def _decode_value(value):
         number = value.get("value")
         if isinstance(number, bool) or not isinstance(number, (int, float)):
             raise BadRequest("float value must be a number")
-        return float(number)
+        # Hosted Turso kept only 15 significant digits of a JSON-number float (found on
+        # the first real copy, 2026-12-24: 22692.600000000002 was stored as 22692.6).
+        # The fake models that, so a client that sends floats as JSON numbers fails.
+        return float(f"{float(number):.15g}")
     if kind == "text":
         if not isinstance(value.get("value"), str):
             raise BadRequest("text value must be a string")

@@ -1,6 +1,6 @@
 ---
 title: SDLC Loop Log (append-only)
-doc_version: 1.0.20
+doc_version: 1.0.21
 last_updated: 2026-12-24
 owner: UNVERIFIED
 status: living
@@ -64,3 +64,4 @@ Append-only, newest on top. Every change mapped to the phases it traversed.
 | 2026-12-22 | Recorded CHG-0022 (offline add-on: copy tool for an SQLite backup) | AI agent (Arena) | CHG-0022 |
 | 2026-12-23 | Recorded CHG-0024 (offline add-on step 6: go-live checklist, pa_where, turso_peek) | AI agent (Arena) | CHG-0024 |
 | 2026-12-24 | First real run on PythonAnywhere: check PASS 6/6; copy failed at step 6 on sums - rows are now the proof, sync_inbox shares the database, pa_where finds home-as-project | AI agent (Arena) | CHG-0026 |
+| 2026-12-24 | Root cause of the step-6 row difference: hosted Turso read JSON-number floats as 15 significant digits; floats now travel as text (CAST for untyped columns); a NEW empty database is required | AI agent (Arena) | CHG-0027 |
