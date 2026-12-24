@@ -1,6 +1,6 @@
 ---
 title: Requirements Traceability Matrix
-doc_version: 1.0.7
+doc_version: 1.0.8
 last_updated: 2026-12-24
 owner: UNVERIFIED
 status: living
@@ -57,7 +57,7 @@ features from [04_FEATURE_CATALOG](04_FEATURE_CATALOG.md).
 | FR-076 | F-134 | `posting.py`, `handlers/payment_promise.py` | `test_offline_sync_posting`, `test_offline_sync_payment_promise`, `test_offline_sync_api` | Covered |
 | NFR-011 | F-134 | `config.py`, `db.py`, `tools/turso_check.py` (token never printed or logged; https enforced) | `test_offline_sync_config`, `test_offline_sync_db`, `test_offline_sync_check_tool` | Covered |
 | NFR-012 | F-134 | `posting.py`, `handlers/payment_promise.py`, `routes/sync_api.py` | `test_offline_sync_posting`, `test_offline_sync_payment_promise`, `test_offline_sync_api` | Covered |
-| FR-077 | F-135 | `tools/turso_import.py`, `blueprints/offline_sync/db.py` (`batch(setup=)`) | `test_offline_sync_import_tool`, `test_offline_sync_db` | Covered (first real run 2026-12-24 hit KI-023; CHG-0026: the rows are the proof; re-run pending) |
+| FR-077 | F-135 | `tools/turso_import.py`, `blueprints/offline_sync/db.py` (`batch(setup=)`) | `test_offline_sync_import_tool`, `test_offline_sync_db` | Covered (first real run 2026-12-24: KI-023 - floats read as 15 digits; CHG-0026 the rows are the proof, CHG-0027 floats travel as text; fresh copy into a NEW database pending) |
 | FR-078 | F-134 | `routes/pages.py`, `static/{offline-queue,offline-kinds,offline-pages,pwa-boot}.js`, `static/sw.js`, `static/manifest.json`, `templates/offline_sync/*`, `templates/layout.html` | `test_offline_sync_pwa`, `test_offline_sync_js_contract`, `test_offline_sync_browser`, `tests/js/offline_{queue_engine,kinds,sw}.js` | Covered (99 deliberate breakages caught); not yet run on PythonAnywhere or a real iPhone |
 | FR-079 | F-136 | `tools/pa_where.py`, `tools/turso_peek.py` | `test_offline_sync_where_tool`, `test_offline_sync_peek_tool` | Covered on fake accounts and the fake Turso; pa_where ran on the owner's account 2026-12-24 (home gap fixed in CHG-0026); peek not yet run on real Turso (KI-027) |
 | NFR-013 | F-135 | `tools/turso_import.py` (read-only source, no deletes, every row read back and compared, nothing printed) | `test_offline_sync_import_tool` | Covered (35 deliberate breakages caught) |

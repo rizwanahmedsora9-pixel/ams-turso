@@ -70,7 +70,13 @@ def test_every_value_type_survives_the_round_trip(client):
         "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?",
         [None, True, False, big, small, 3.25, urdu, blob, ""],
     )
-    assert result.first() == (None, 1, 0, big, small, 3.25, urdu, blob, "")
+    row = result.first()
+    assert row[:5] == (None, 1, 0, big, small)
+    # A float param travels as text now (every digit kept). A bare SELECT has no column
+    # affinity, so it comes back as text; through a REAL column it comes back as a float
+    # (tests/test_offline_sync_import_tool.py copies a whole file that way).
+    assert float(row[5]) == 3.25
+    assert row[6:] == (urdu, blob, "")
 
 
 def test_named_arguments(client):
@@ -257,11 +263,34 @@ def test_request_shape_on_the_wire(fake):
         "args": [
             {"type": "null"},
             {"type": "integer", "value": "5"},  # integers travel as text
-            {"type": "float", "value": 1.5},
+            {"type": "text", "value": "1.5"},  # floats travel as text: every digit kept
             {"type": "text", "value": "hi"},
             {"type": "blob", "base64": "YWI"},  # base64 without '=' padding
         ],
     }
+
+
+def test_a_float_keeps_every_digit_on_the_wire(fake):
+    """Hosted Turso read a JSON-number float as 15 significant digits (2026-12-24):
+    22692.600000000002 came back as 22692.6. Floats travel as text now."""
+    with http_client(fake) as client:
+        client.execute("SELECT ?, ?, ?", [22692.600000000002, 1583.9999999999975, 9.094947017729282e-13])
+    stmt = fake.requests_seen[0]["json"]["requests"][0]["stmt"]
+    assert stmt["args"] == [
+        {"type": "text", "value": "22692.600000000002"},
+        {"type": "text", "value": "1583.9999999999975"},
+        {"type": "text", "value": "9.094947017729282e-13"},
+    ]
+
+
+def test_a_float_value_comes_back_identical(fake):
+    """Round trip through the fake (which models the engine's 15-digit read of a
+    JSON-number float): text params store and return the exact double."""
+    with http_client(fake) as client:
+        client.execute("CREATE TABLE t (v REAL)")
+        client.execute("INSERT INTO t VALUES (?)", [22692.600000000002])
+        (value,) = client.execute("SELECT v FROM t").first()
+    assert value == 22692.600000000002
 
 
 def test_named_arguments_on_the_wire(fake):

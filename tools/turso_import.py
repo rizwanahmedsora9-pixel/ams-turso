@@ -136,6 +136,7 @@ class Table:
     rowid_pos: int = -1  # where the row number sits in a row we read
     copy_rowid: bool = False  # True: the row number is NOT one of the columns, so it is copied too
     order: str = ""  # how to put the rows in one fixed order: the row number, or the key of a WITHOUT ROWID table
+    untyped: tuple = ()  # positions (in `columns`) with no declared type: no affinity, so a float needs CAST
 
     @property
     def insert_names(self) -> list:
@@ -147,6 +148,23 @@ class Table:
         verb = "INSERT" if self.rowid else "INSERT OR IGNORE"
         marks = ", ".join("?" for _ in self.insert_names)
         return f"{verb} INTO {quote(self.name)} ({', '.join(self.insert_names)}) VALUES ({marks})"
+
+    def insert_statement(self, values: list) -> tuple:
+        """(sql, args) for one row.  A float in an untyped column is wrapped in CAST(? AS REAL):
+        such a column has no affinity, so a text param would stay text there (the digits are kept
+        either way - hosted Turso read JSON-number floats as only 15 significant digits, 2026-12-24)."""
+        if not self.untyped:
+            return self.insert_sql, values
+        offset = 1 if self.copy_rowid else 0
+        marks = ["?"] * len(self.insert_names)
+        for position in self.untyped:
+            if isinstance(values[offset + position], float):
+                marks[offset + position] = "CAST(? AS REAL)"
+        if all(mark == "?" for mark in marks):
+            return self.insert_sql, values
+        verb = "INSERT" if self.rowid else "INSERT OR IGNORE"
+        sql = f"{verb} INTO {quote(self.name)} ({', '.join(self.insert_names)}) VALUES ({', '.join(marks)})"
+        return sql, values
 
     @property
     def select_sql(self) -> str:
@@ -241,7 +259,13 @@ def read_plan(con, path: str, only=(), skip=()) -> Plan:
 def _describe_table(con, name: str, sql: str) -> Table:
     info = con.execute(f"PRAGMA table_info({quote(name)})").fetchall()  # cid, name, type, notnull, default, pk
     columns = [row[1] for row in info]
-    table = Table(name=name, sql=sql, columns=columns, rows=con.execute(f"SELECT COUNT(*) FROM {quote(name)}").fetchone()[0])
+    table = Table(
+        name=name,
+        sql=sql,
+        columns=columns,
+        rows=con.execute(f"SELECT COUNT(*) FROM {quote(name)}").fetchone()[0],
+        untyped=tuple(i for i, row in enumerate(info) if not (row[2] or "").strip()),
+    )
     taken = {c.lower() for c in columns}
     for alias in ("rowid", "_rowid_", "oid"):
         if alias in taken:
@@ -354,7 +378,7 @@ def already_saved(client, table: Table, rows) -> bool:
 
 
 def send_group(client, table: Table, rows, stats: Stats) -> None:
-    statements = [(table.insert_sql, list(row)) for row in rows]
+    statements = [table.insert_statement(list(row)) for row in rows]
     attempt = 0
     while True:
         try:

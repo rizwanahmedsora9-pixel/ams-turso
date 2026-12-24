@@ -111,7 +111,11 @@ def to_wire(value: Any) -> dict:
     if isinstance(value, float):
         if not math.isfinite(value):
             raise ValueError("NaN and infinity cannot be stored.")
-        return {"type": "float", "value": value}
+        # Sent as text: hosted Turso read a JSON-number float as only 15 significant
+        # digits (first real copy, 2026-12-24: 22692.600000000002 was stored as 22692.6).
+        # repr() is the shortest text that reads back as the same double, and the
+        # column's affinity converts it exactly like a native bind would.
+        return {"type": "text", "value": repr(value)}
     if isinstance(value, str):
         return {"type": "text", "value": value}
     if isinstance(value, (bytes, bytearray, memoryview)):
