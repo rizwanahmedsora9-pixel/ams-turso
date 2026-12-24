@@ -3,14 +3,14 @@ title: ADR-0009 — The ERP's main database moves to Turso behind a switch; SQLi
 doc_version: 1.0.0
 last_updated: 2026-12-24
 owner: UNVERIFIED
-status: proposed
+status: accepted
 update_triggers: ERP database switch, database driver, or the staged move plan changes
 ---
 
 # ADR-0009: The ERP's main database moves to Turso behind a switch
 
 - **Date:** 2026-12-24
-- **Status:** Proposed. The owner asked for the direction on 2026-12-22 ("Make Turso the ERP's main database") and chose the staged path; this record is stage 2 of BL-022 and is written **before** any core file changes. It amends ADR-0007 (which stays untouched, as all older ADRs do).
+- **Status:** Accepted — the owner approved this record on 2026-12-24 (PR #7). The direction itself is his (2026-12-22: "Make Turso the ERP's main database", staged); the record was written **before** any core file changes, as stage 2 of BL-022. It amends ADR-0007 (which stays untouched, as all older ADRs do).
 - **Context:**
   - **The goal (owner, 2026-12-22):** all business data lives in Turso; offline entries ride up from devices into Turso; the app's files on PythonAnywhere stop growing and only Turso grows.
   - **Today:** the ERP runs on one SQLite file (`APP_DB_PATH`, default `instance/ahmed_cement_v44_fresh.db`) through Flask-SQLAlchemy — about 1,210 `.query.` uses in 150 files. The offline add-on already writes exactly one table, `sync_inbox`, into Turso over HTTPS with `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` (ADR-0007), and the live five-step check passed against the owner's real database.
