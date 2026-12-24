@@ -1,6 +1,6 @@
 # 10 · Master Change Log (APPEND-ONLY)
 
-> Last updated: 2026-12-24 · Doc version: 1.0.10
+> Last updated: 2026-12-24 · Doc version: 1.0.11
 
 > **LIVING DOCUMENT — APPEND ONLY.** Every change to the app adds one entry
 > at the **bottom** of the active section. Never edit or delete old entries.
@@ -53,3 +53,4 @@
 2026-12-24 · ADR-0009 (stage 2 of BL-022): the ERP's main database moves to Turso behind a switch — APP_DB_BACKEND with sqlite staying the default and turso opt-in, one database for the ERP tables plus sync_inbox, our own thread-free requests driver as a small SQLAlchemy dialect; sqlalchemy-libsql, pylibsql-community and libsql rejected with reasons; no code changed · CHG-0025 / arena/5136e26e-ams-turso · 10_CHANGELOG.md
 2026-12-24 · CHG-0026 (first real run on PythonAnywhere): import step 6 - sums defer to reading every row back (the rows are the proof; --quick still fails on a sum difference); sync_inbox may share the business database (ADR-0009); pa_where finds a project living in the home folder · CHG-0026 / arena/5136e26e-ams-turso · 10_CHANGELOG.md
 2026-12-24 · CHG-0027: hosted Turso read JSON-number floats as 15 significant digits (22692.600000000002 stored as 22692.6) - floats now travel as text with every digit, CAST(? AS REAL) for untyped columns; the copy already sent keeps its digits, so a NEW empty database and a fresh copy are required · CHG-0027 / arena/5136e26e-ams-turso · 10_CHANGELOG.md
+2026-12-24 · CHG-0028: tools/turso_import.py --reset empties the owner's own copy in place (same address, same token): drops this file's tables and views, keeps sync_inbox, refuses foreign tables first, then copies everything again · CHG-0028 / arena/5136e26e-ams-turso · 10_CHANGELOG.md

@@ -29,7 +29,9 @@ What it does, in order:
        EVERY row is read back from Turso and compared with your file, value by value
 
 Safe to repeat: it never deletes or overwrites anything of yours in Turso (the only things it
-removes are its own two little test tables, made in step 4).  If it stops half way
+removes are its own two little test tables, made in step 4) - unless you ask for it with --reset,
+which drops THIS FILE'S tables and views first and copies everything again (never sync_inbox,
+never another table).  Use --reset after a copy that failed its check.  If it stops half way
 (a bad connection, the console closed), run the same command again and it carries on
 where it stopped.  It refuses to touch a table that already holds MORE rows than your
 file, because that is not a copy of this file.
@@ -506,6 +508,12 @@ def main(argv=None, environ=None, stdout=None, ask_hidden=None) -> int:
     parser.add_argument("--only", default="", help="copy only these tables (comma separated), e.g. to try a small one first")
     parser.add_argument("--skip", default="", help="do not copy these tables (comma separated)")
     parser.add_argument("--quick", action="store_true", help="skip the last check (reading every row back): faster, a little less sure")
+    parser.add_argument(
+        "--reset",
+        action="store_true",
+        help="drop this file's tables and views in the target first, then copy everything again "
+        "(for a copy that failed its check); other tables, including sync_inbox, are never touched",
+    )
     parser.add_argument("--rows-per-request", type=int, default=ROWS_PER_REQUEST, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     out = stdout or sys.stdout
@@ -588,6 +596,10 @@ def main(argv=None, environ=None, stdout=None, ask_hidden=None) -> int:
         step = 3
         begin(3, "Looking at the Turso database")
         target = look_at_target(client, plan)
+        reset_note = reset_previous_copy(client, target, plan) if args.reset else ""
+        if reset_note:
+            target = look_at_target(client, plan)  # everything of this file is gone now
+            target.notes.insert(0, reset_note)
         good(target.summary)
         for line in target.notes:
             say(f"      {line}")
@@ -656,6 +668,32 @@ def main(argv=None, environ=None, stdout=None, ask_hidden=None) -> int:
     say(f"Copied {plural(len(plan.tables), 'table')} with {plural(plan.total_rows, 'row')} in {human_time(time.monotonic() - started)}. Your file was not changed.")
     say("Your Turso database now holds your real business data: keep its token private.")
     return 0
+
+
+def reset_previous_copy(client, target, plan: Plan) -> str:
+    """Drop this file's tables and views in the target - only when the owner asked for it
+    (``--reset``), for example after a copy that failed its check.  ``sync_inbox`` and any
+    other table are kept: a foreign table already refused earlier, in ``look_at_target``.
+
+    Returns a line to print after step 3's OK, or "" when there was nothing to drop.
+    """
+    mine = {t.name for t in plan.tables}
+    views = {name for name, _sql in plan.views}
+    doomed_views = sorted(n for n, kind in target.present.items() if kind == "view" and n in views)
+    doomed_tables = sorted(n for n, kind in target.present.items() if kind == "table" and n in mine)
+    if not doomed_views and not doomed_tables:
+        return ""
+    statements = [f"DROP VIEW IF EXISTS {quote(n)}" for n in doomed_views]
+    statements += [f"DROP TABLE IF EXISTS {quote(n)}" for n in doomed_tables]
+    for start in range(0, len(statements), GROUP):
+        try:
+            client.batch(statements[start : start + GROUP], setup=[FK_OFF])
+        except TursoQueryError as exc:
+            raise Failed("Turso refused to drop the previous copy.", f"Turso said: {exc.message}") from None
+    line = f"Reset: dropped {len(doomed_tables)} table(s) and {len(doomed_views)} view(s) of the previous copy."
+    if "sync_inbox" in target.present:
+        line += " sync_inbox was kept."
+    return line
 
 
 # ------------------------------------------------------------- step helpers ----
