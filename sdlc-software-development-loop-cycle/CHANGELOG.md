@@ -1,6 +1,6 @@
 ---
 title: Changelog (append-only, newest first)
-doc_version: 1.0.24
+doc_version: 1.0.25
 last_updated: 2026-12-25
 owner: UNVERIFIED
 status: living
@@ -10,6 +10,14 @@ update_triggers: every change to the app
 # Changelog
 
 Newest at top. Append-only — never rewrite or delete entries.
+
+## CHG-0031 — 2026-12-25 — fix
+
+- **Summary:** Second live-run failure, root-caused from the error log: the hosted server refuses file-tuning statements (`SQL not allowed statement: PRAGMA busy_timeout = 15000`). Two paths sent them: the dialect's own per-stream setup, and the app's SQLite connect listener — which registered on Turso engines because the dialect inherited `name = "sqlite"`. Fixes: `_SETUP_STATEMENTS` keeps only `PRAGMA foreign_keys = ON` (the server accepts it and waits for locks itself); `AmsTursoDialect.name = "turso"`, so every `dialect.name == "sqlite"` guard in the app (listener, presence, activity, wipe, import checks) correctly stays out of the way; the fake server now refuses the same statements the real one refuses (deny-list with the real error wording), so this class of bug fails tests instead of the site.
+- **Files touched:** `blueprints/offline_sync/turso_dialect.py` (name + setup), `tests/offline_sync_fake_turso.py` (server-refusal deny-list), `tests/test_offline_sync_db.py` (setup example uses an accepted pragma), `tests/test_offline_sync_turso_dialect.py` (boot asserts name/listener + new refusal test).
+- **Verification:** dialect tests `15 passed`; offline-sync suite `701 passed, 1 skipped`.
+- **Docs updated:** `CHANGELOG.md`, `SDLC_LOOP_LOG.md`, `SDLC/10_CHANGELOG.md`.
+- **Author:** AI agent (Arena)
 
 ## CHG-0030 — 2026-12-25 — fix
 

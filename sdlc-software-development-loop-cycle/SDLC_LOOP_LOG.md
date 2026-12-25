@@ -1,6 +1,6 @@
 ---
 title: SDLC Loop Log (append-only)
-doc_version: 1.0.24
+doc_version: 1.0.25
 last_updated: 2026-12-25
 owner: UNVERIFIED
 status: living
@@ -69,3 +69,4 @@ Append-only, newest on top. Every change mapped to the phases it traversed.
 | 2026-12-24 | Owner chose to reset the existing database instead of making another one: --reset drops this file's own tables and views (sync_inbox kept, foreign tables still refuse) and copies again | AI agent (Arena) | CHG-0028 |
 | 2026-12-24 | M1 of ADR-0009: APP_DB_BACKEND switch — sqlite default unchanged, turso routes both database binds through our SQLAlchemy dialect over requests (one baton stream per transaction); full app boots into the fake Turso; numbered migrations skipped in turso mode (KI-028) | AI agent (Arena) | CHG-0029 |
 | 2026-12-25 | First live run of M1 broke login: the pool held a stream the server had already closed after a few idle seconds; turso mode now uses NullPool (every checkout its own stream, every release closes it) | AI agent (Arena) | CHG-0030 |
+| 2026-12-25 | Second live failure: the server refuses PRAGMA busy_timeout ("SQL not allowed statement") — sent by the stream setup and by the SQLite connect listener, which registered because the dialect inherited name sqlite; setup keeps only foreign_keys, the dialect is now named turso, and the fake refuses what the real server refuses | AI agent (Arena) | CHG-0031 |

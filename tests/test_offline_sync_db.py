@@ -316,11 +316,11 @@ def test_batch_is_one_request_with_begin_commit_and_a_conditional_rollback(fake)
 
 def test_batch_with_setup_is_still_one_request_and_the_setup_comes_before_begin(fake):
     with http_client(fake) as client:
-        client.batch(["CREATE TABLE t (id INTEGER)"], setup=["PRAGMA foreign_keys = OFF", "PRAGMA busy_timeout = 1000"])
+        client.batch(["CREATE TABLE t (id INTEGER)"], setup=["PRAGMA foreign_keys = OFF", "PRAGMA defer_foreign_keys = ON"])
     (seen,) = fake.requests_seen
     steps = seen["json"]["requests"][0]["batch"]["steps"]
     assert [s["stmt"]["sql"] for s in steps] == [
-        "PRAGMA foreign_keys = OFF", "PRAGMA busy_timeout = 1000", "BEGIN IMMEDIATE", "CREATE TABLE t (id INTEGER)", "COMMIT", "ROLLBACK",
+        "PRAGMA foreign_keys = OFF", "PRAGMA defer_foreign_keys = ON", "BEGIN IMMEDIATE", "CREATE TABLE t (id INTEGER)", "COMMIT", "ROLLBACK",
     ]  # fmt: skip
     assert "condition" not in steps[0]
     assert steps[1]["condition"] == {"type": "ok", "step": 0}

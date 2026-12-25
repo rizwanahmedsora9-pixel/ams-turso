@@ -30,11 +30,26 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import secrets
 import sqlite3
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+# What the hosted server refuses before the SQL ever reaches SQLite — it
+# answers "SQL not allowed statement: ..." (documented in the libSQL
+# community 2025-2026; seen live against production 2026-12-25 with
+# PRAGMA busy_timeout).  The fake copies that rule so a file-only pragma
+# fails the tests the same way it fails the site.
+_SERVER_REFUSES = re.compile(
+    r"^\s*(?:"
+    r"PRAGMA\s+(?:busy_timeout|journal_mode|synchronous|cache_size|temp_store|query_only|ignore_check_constraints|wal_checkpoint|optimize)\b"
+    r"|PRAGMA\s+user_version\s*="
+    r"|(?:VACUUM|ANALYZE|ATTACH)\b"
+    r")",
+    re.IGNORECASE,
+)
 
 
 class BadRequest(Exception):
@@ -269,6 +284,13 @@ class FakeTurso:
         else:
             with self._streams_lock:
                 con = self._streams.get(baton)
+                if con is not None and self.stream_idle_timeout is not None:
+                    last = self._stream_last_used.get(id(con))
+                    if last is not None and (time.monotonic() - last) > self.stream_idle_timeout:
+                        # The real server's idle window: the stream is gone.
+                        self._drop_stream_locked(con)
+                        con.close()
+                        con = None
             if con is None:
                 # The spec says an HTTP error kills the stream: 400, and the
                 # client must start over with baton null.
@@ -285,6 +307,7 @@ class FakeTurso:
             token = None if saw_close else self._new_baton()
             if token:
                 self._streams[token] = con
+                self._stream_last_used[id(con)] = time.monotonic()
         if saw_close:
             con.close()  # close rolls back anything still open, like a real stream
         return {"baton": token, "base_url": None, "results": results}
@@ -292,6 +315,8 @@ class FakeTurso:
     def _execute(self, con, stmt):
         if not isinstance(stmt, dict) or not isinstance(stmt.get("sql"), str):
             raise BadRequest("stmt needs an 'sql' string")
+        if _SERVER_REFUSES.search(stmt["sql"]):
+            raise SqlFailure(f"SQL not allowed statement: {stmt['sql']}", "SQL_PARSE_ERROR")
         if "args" in stmt and "named_args" in stmt:
             raise BadRequest("use args or named_args, not both")
         if "args" in stmt:
