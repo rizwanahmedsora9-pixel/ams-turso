@@ -1,7 +1,7 @@
 ---
 title: Changelog (append-only, newest first)
-doc_version: 1.0.23
-last_updated: 2026-12-24
+doc_version: 1.0.24
+last_updated: 2026-12-25
 owner: UNVERIFIED
 status: living
 update_triggers: every change to the app
@@ -10,6 +10,14 @@ update_triggers: every change to the app
 # Changelog
 
 Newest at top. Append-only — never rewrite or delete entries.
+
+## CHG-0030 — 2026-12-25 — fix
+
+- **Summary:** Turso mode no longer pools connections. The first live run after M1 showed `Login is temporarily unavailable because the database could not be read`: boot's own query worked, but a later request was handed a stream the server had already closed (the HTTP v2 server closes an idle stream after seconds; SQLAlchemy's pool was holding that dead baton). The turso branch now uses `NullPool` — every checkout opens its own stream, every release closes it, nothing is ever reused across a quiet gap. The fake server gained `stream_idle_timeout` to copy the real server's idle window, and a regression test releases a connection, waits past the window, and takes a new one.
+- **Files touched:** `app/__init__.py` (turso engine options), `tests/offline_sync_fake_turso.py` (idle-expiry knob), `tests/test_offline_sync_turso_dialect.py` (new test).
+- **Verification:** dialect tests `14 passed`; offline-sync suite `700 passed, 1 skipped`.
+- **Docs updated:** `CHANGELOG.md`, `SDLC_LOOP_LOG.md`, `SDLC/10_CHANGELOG.md`.
+- **Author:** AI agent (Arena)
 
 ## CHG-0029 — 2026-12-24 — feat
 

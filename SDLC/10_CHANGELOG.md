@@ -1,6 +1,6 @@
 # 10 · Master Change Log (APPEND-ONLY)
 
-> Last updated: 2026-12-24 · Doc version: 1.0.12
+> Last updated: 2026-12-25 · Doc version: 1.0.13
 
 > **LIVING DOCUMENT — APPEND ONLY.** Every change to the app adds one entry
 > at the **bottom** of the active section. Never edit or delete old entries.
@@ -55,3 +55,4 @@
 2026-12-24 · CHG-0027: hosted Turso read JSON-number floats as 15 significant digits (22692.600000000002 stored as 22692.6) - floats now travel as text with every digit, CAST(? AS REAL) for untyped columns; the copy already sent keeps its digits, so a NEW empty database and a fresh copy are required · CHG-0027 / arena/5136e26e-ams-turso · 10_CHANGELOG.md
 2026-12-24 · CHG-0028: tools/turso_import.py --reset empties the owner's own copy in place (same address, same token): drops this file's tables and views, keeps sync_inbox, refuses foreign tables first, then copies everything again · CHG-0028 / arena/5136e26e-ams-turso · 10_CHANGELOG.md
 2026-12-24 · CHG-0029 (M1 of ADR-0009, stage 3 of BL-022): APP_DB_BACKEND switch — sqlite default unchanged; turso routes both database binds through our own SQLAlchemy dialect over requests (one baton stream per transaction; BEGIN with the first statement, COMMIT/ROLLBACK with the stream close; foreign keys + busy timeout per stream); full app boots into the fake Turso; numbered migrations skipped in turso mode (KI-028); 699 offline-sync tests, full suite 1021 passed · CHG-0029 / arena/5136e26e-ams-turso · 10_CHANGELOG.md
+2026-12-25 · CHG-0030 (fix): APP_DB_BACKEND=turso no longer pools connections — the server closes idle streams after seconds, so a pooled connection handed the next request a dead baton (boot worked, the next login failed); NullPool opens and closes a stream per checkout; the fake server gained stream_idle_timeout and a regression test waits past the window · CHG-0030 / arena/5136e26e-ams-turso · 10_CHANGELOG.md

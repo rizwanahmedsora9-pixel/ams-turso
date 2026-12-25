@@ -162,18 +162,21 @@ def create_app(test_config: dict | None = None) -> Flask:
             "pool_timeout": 30,
         }
     elif db_backend == "turso":
+        from sqlalchemy.pool import NullPool
+
         from blueprints.offline_sync.turso_dialect import register_dialect
 
         register_dialect()
         # One database for the business tables and the tracking tables
         # (ADR-0009), so both binds share the same URL.  No sqlite-only
-        # connect_args, and no pool_pre_ping: every transaction opens its own
-        # short-lived server stream, so there is no stale handle to guard.
+        # connect_args.  NullPool on purpose: the server closes an idle
+        # stream after seconds (HTTP v2), so a pooled connection would hand
+        # the next request a dead baton.  Every checkout opens its own
+        # short-lived stream and every release closes it cleanly.
         database_uri = "turso+ams://"
         tracking_uri = database_uri
         engine_options = {
-            "pool_recycle": pool_recycle,
-            "pool_timeout": 30,
+            "poolclass": NullPool,
         }
     else:
         raise RuntimeError(
