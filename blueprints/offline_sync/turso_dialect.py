@@ -42,12 +42,14 @@ from .db import (
 # request the server will refuse.
 _CHUNK = 100
 
-# Sent once per new stream, before BEGIN: the app enables these on every
-# SQLite connection of its own (app/__init__.py), and a new server-side
-# stream starts with the defaults again.
+# Sent once per new stream, before BEGIN: the app enables foreign keys on
+# every SQLite connection of its own (app/__init__.py), and a new server-side
+# stream starts with the defaults again.  ONLY what the hosted server accepts:
+# it refuses file-tuning statements with "SQL not allowed statement" (the
+# live error of 2026-12-25 was PRAGMA busy_timeout) and waits for locks
+# itself, so a busy timeout has no meaning over HTTPS.
 _SETUP_STATEMENTS = (
     "PRAGMA foreign_keys = ON",
-    "PRAGMA busy_timeout = 15000",
 )
 
 
@@ -413,6 +415,12 @@ class AmsTursoDialect(SQLiteDialect):
     """SQLite SQL over our HTTPS transport — the ORM's view of Turso."""
 
     driver = "ams"
+    # The URL's backend is "turso", and the app's SQLite-only paths (the
+    # connect listener, presence, activity, wipe, ...) check dialect.name
+    # before sending file-tuning PRAGMAs or opening the file.  Inherited
+    # "sqlite" made the listener run busy_timeout against the server, which
+    # refuses it — the live error of 2026-12-25.
+    name = "turso"
     # SQLAlchemy looks this flag up on the class itself (not inherited): True
     # enables its compiled-statement cache, same as the sqlite dialect.
     supports_statement_cache = True

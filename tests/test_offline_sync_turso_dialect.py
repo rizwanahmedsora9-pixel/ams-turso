@@ -290,6 +290,12 @@ def test_turso_backend_boots_the_whole_app_into_the_fake(tmp_path, monkeypatch):
             # Both engines are the dialect (one database behind them, ADR-0009).
             assert type(db.engines[None].dialect).__name__ == "AmsTursoDialect"
             assert type(db.engines["tracking"].dialect).__name__ == "AmsTursoDialect"
+            # The dialect says "turso", so the app's SQLite-only paths (the
+            # connect listener, presence, activity, wipe, ...) stay out of the
+            # way instead of sending file-tuning PRAGMAs at the server.
+            assert db.engines[None].dialect.name == "turso"
+            assert not getattr(db.engines[None], "_ams_fk_listener", False)
+            assert not getattr(db.engines["tracking"], "_ams_fk_listener", False)
             # The ORM reads what the bootstrap wrote into the fake...
             admin = db.session.execute(
                 text("SELECT username FROM user WHERE username = 'TursoAdmin'")
@@ -365,3 +371,19 @@ def test_a_connection_taken_again_works_after_the_server_closes_an_idle_stream(t
             time.sleep(0.6)  # longer than the idle window
             with engine.connect() as second:
                 assert second.execute(text("SELECT count(*) FROM user")).scalar() is not None
+
+
+def test_a_file_only_pragma_is_refused_with_the_servers_own_words(engine):
+    """The hosted server refuses file-tuning statements; the fake now does too.
+
+    2026-12-25: ``PRAGMA busy_timeout`` in the stream setup made every first
+    query against production fail with "SQL not allowed statement" — the app
+    showed "the database could not be read" on login.
+    """
+    import pytest
+    from sqlalchemy.exc import DBAPIError
+
+    with pytest.raises(DBAPIError) as caught:
+        with engine.connect() as con:
+            con.exec_driver_sql("PRAGMA busy_timeout = 15000")
+    assert "not allowed" in str(caught.value)
