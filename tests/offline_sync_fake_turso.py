@@ -106,6 +106,12 @@ class FakeTurso:
         self.port = None
         self._streams = {}  # baton -> sqlite3 connection (stateful mode)
         self._streams_lock = threading.Lock()
+        # The real server closes a stream after a short idle window (HTTP v2
+        # spec: seconds, not minutes).  None = never expire (the default, so
+        # ordinary tests stay deterministic); a test that wants to copy the
+        # real server sets this to a small number of seconds.
+        self.stream_idle_timeout = None
+        self._stream_last_used = {}  # id(connection) -> monotonic time
 
     # -- lifecycle ----------------------------------------------------------
     def start(self):
@@ -213,6 +219,7 @@ class FakeTurso:
         for key, value in list(self._streams.items()):
             if value is con:
                 del self._streams[key]
+        self._stream_last_used.pop(id(con), None)
 
     def _run_requests(self, con, requests):
         """Run the pipeline's requests in order; return (results, saw_close)."""

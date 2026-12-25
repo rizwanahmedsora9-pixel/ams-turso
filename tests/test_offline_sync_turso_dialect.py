@@ -333,3 +333,35 @@ def test_unknown_backend_value_fails_loudly(tmp_path, monkeypatch):
     monkeypatch.setenv("APP_DB_BACKEND", "postgres")
     with pytest.raises(RuntimeError, match="APP_DB_BACKEND"):
         _make_app(tmp_path, monkeypatch)
+
+
+def test_a_connection_taken_again_works_after_the_server_closes_an_idle_stream(tmp_path, monkeypatch):
+    """The engine must never hold a stream open across a quiet gap.
+
+    The real server closes an idle stream after seconds (HTTP v2 spec).  A
+    pooled connection would hand the next request that dead baton — boot
+    works, the login a minute later fails with "the database could not be
+    read".  NullPool closes the stream on release, so every checkout opens
+    a fresh one.
+    """
+    import time
+
+    from sqlalchemy import text
+
+    for name in ENV_NAMES:
+        monkeypatch.delenv(name, raising=False)
+    with FakeTurso(tmp_path / "turso.db", token=TOKEN) as server:
+        _app_env(monkeypatch, tmp_path, turso=True, fake_server=server)
+        flask_app = _make_app(tmp_path, monkeypatch)
+        server.stream_idle_timeout = 0.4  # copy the real server's short idle window
+
+        from models import db
+
+        with flask_app.app_context():
+            engine = db.engines[None]
+            assert type(engine.pool).__name__ == "NullPool", "turso mode must not pool streams"
+            with engine.connect() as first:
+                assert first.execute(text("SELECT count(*) FROM user")).scalar() is not None
+            time.sleep(0.6)  # longer than the idle window
+            with engine.connect() as second:
+                assert second.execute(text("SELECT count(*) FROM user")).scalar() is not None

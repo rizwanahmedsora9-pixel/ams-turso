@@ -1,7 +1,7 @@
 ---
 title: SDLC Loop Log (append-only)
-doc_version: 1.0.23
-last_updated: 2026-12-24
+doc_version: 1.0.24
+last_updated: 2026-12-25
 owner: UNVERIFIED
 status: living
 update_triggers: every change to the app
@@ -68,3 +68,4 @@ Append-only, newest on top. Every change mapped to the phases it traversed.
 | 2026-12-24 | Root cause of the step-6 row difference: hosted Turso read JSON-number floats as 15 significant digits; floats now travel as text (CAST for untyped columns); a NEW empty database is required | AI agent (Arena) | CHG-0027 |
 | 2026-12-24 | Owner chose to reset the existing database instead of making another one: --reset drops this file's own tables and views (sync_inbox kept, foreign tables still refuse) and copies again | AI agent (Arena) | CHG-0028 |
 | 2026-12-24 | M1 of ADR-0009: APP_DB_BACKEND switch — sqlite default unchanged, turso routes both database binds through our SQLAlchemy dialect over requests (one baton stream per transaction); full app boots into the fake Turso; numbered migrations skipped in turso mode (KI-028) | AI agent (Arena) | CHG-0029 |
+| 2026-12-25 | First live run of M1 broke login: the pool held a stream the server had already closed after a few idle seconds; turso mode now uses NullPool (every checkout its own stream, every release closes it) | AI agent (Arena) | CHG-0030 |
