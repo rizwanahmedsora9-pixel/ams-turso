@@ -1,6 +1,6 @@
 ---
 title: Changelog (append-only, newest first)
-doc_version: 1.0.22
+doc_version: 1.0.23
 last_updated: 2026-12-24
 owner: UNVERIFIED
 status: living
@@ -10,6 +10,14 @@ update_triggers: every change to the app
 # Changelog
 
 Newest at top. Append-only — never rewrite or delete entries.
+
+## CHG-0029 — 2026-12-24 — feat
+
+- **Summary:** M1 of ADR-0009 — the ERP's data location becomes a switch. `APP_DB_BACKEND` is read at startup: unset or `sqlite` keeps today's behavior exactly (the file in `instance/`); `turso` sends every read and write of BOTH database binds (business + tracking) through a new SQLAlchemy dialect built on our own thread-free `requests` client — one stateful stream (a baton, per the HTTP v2 spec) per transaction, `BEGIN` travels with the first statement, `COMMIT`/`ROLLBACK` share their POST with the stream's close, SQLite SQL is unchanged, `PRAGMA foreign_keys = ON` + `busy_timeout` go out on every new stream (the app's own connect listener runs too), constraint failures arrive as SQLAlchemy's own `IntegrityError`, statement errors keep the transaction open (savepoints work) while setup failures rebuild the stream. In turso mode the local-file numbered migrations are skipped with a report (KI-028). The owner approved the file list before any core file was touched.
+- **Files touched:** `app/__init__.py` (the switch, engine options, migration skip), `blueprints/offline_sync/turso_dialect.py` (new: DBAPI + `AmsTursoDialect` + `register_dialect`), `blueprints/offline_sync/db.py` (`Stream`, `TursoClient.stream()`, shared `_post`), `tests/offline_sync_fake_turso.py` (baton/stream mode next to the stateless one), `tests/test_offline_sync_turso_dialect.py` (new, 13 tests).
+- **Verification:** dialect tests `13 passed`; offline-sync suite `699 passed, 1 skipped` (incl. the 96 import tests); full repo suite `1021 passed, 10 skipped, 2 failed` — exactly the two known KI-001 tests (missing backup fixture).
+- **Docs updated:** `05_SRS_FUNCTIONAL_AND_NFR.md` (FR-080), `04_FEATURE_CATALOG.md` (F-137), `REQUIREMENTS_TRACEABILITY.md` (FR-080), `KNOWN_ISSUES_AND_TECH_DEBT.md` (KI-028), `SDLC_LOOP_LOG.md`, `SDLC/10_CHANGELOG.md`, `CHANGELOG.md`.
+- **Author:** AI agent (Arena)
 
 ## CHG-0028 — 2026-12-24 — feat
 

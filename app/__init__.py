@@ -136,19 +136,20 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.jinja_env.filters.setdefault('prettyjson', _jinja_prettyjson)
     app.jinja_env.filters.setdefault('filesize', _jinja_filesize)
 
-    app.config.update(
-        SECRET_KEY=secret,
-        SQLALCHEMY_DATABASE_URI=f"sqlite:///{db_path}",
-        # Separate SQLite file for the conversation-tracking modules (Tasker /
-        # Payment Promises / Client Follow Up) — physically isolated from all
-        # other data; carried inside every backup artifact.
-        SQLALCHEMY_BINDS={"tracking": f"sqlite:///{tracking_db_path}"},
-        TRACKING_DB_PATH=tracking_db_path,
-        AMS_SCHEMA_VERSION=app_schema_version,
-        APP_DB_PATH=db_path,
-        AMS_V44_SCHEMA_PATH=str(root / "v44" / "SCHEMA_v4_4.sql"),
-        SQLALCHEMY_TRACK_MODIFICATIONS=False,
-        SQLALCHEMY_ENGINE_OPTIONS={
+    # Where the data lives (ADR-0009), read from the environment at startup:
+    #   APP_DB_BACKEND unset or "sqlite" — the file in instance/ (today's
+    #       behavior, byte for byte; the default so nothing changes by itself);
+    #   APP_DB_BACKEND=turso — the one remote database over HTTPS, for the
+    #       business tables and the tracking bind alike, addressed through the
+    #       dialect in blueprints/offline_sync/turso_dialect.py.  The TURSO_*
+    #       settings are read by that dialect with the same rules as the
+    #       offline-sync add-on.
+    db_backend = (os.environ.get("APP_DB_BACKEND") or "sqlite").strip().lower()
+    pool_recycle = int(os.environ.get("DB_POOL_RECYCLE_SECONDS", "1800") or "1800")
+    if db_backend == "sqlite":
+        database_uri = f"sqlite:///{db_path}"
+        tracking_uri = f"sqlite:///{tracking_db_path}"
+        engine_options = {
             "connect_args": {"timeout": 30, "check_same_thread": False},
             # A pooled connection can be dead even though the file is fine:
             # a backup/copy job replaced the file, a laptop resumed, or a
@@ -157,9 +158,42 @@ def create_app(test_config: dict | None = None) -> Flask:
             # failure repeats until the process restarts.  Recycling also caps
             # how long a connection can live.
             "pool_pre_ping": True,
-            "pool_recycle": int(os.environ.get("DB_POOL_RECYCLE_SECONDS", "1800") or "1800"),
+            "pool_recycle": pool_recycle,
             "pool_timeout": 30,
-        },
+        }
+    elif db_backend == "turso":
+        from blueprints.offline_sync.turso_dialect import register_dialect
+
+        register_dialect()
+        # One database for the business tables and the tracking tables
+        # (ADR-0009), so both binds share the same URL.  No sqlite-only
+        # connect_args, and no pool_pre_ping: every transaction opens its own
+        # short-lived server stream, so there is no stale handle to guard.
+        database_uri = "turso+ams://"
+        tracking_uri = database_uri
+        engine_options = {
+            "pool_recycle": pool_recycle,
+            "pool_timeout": 30,
+        }
+    else:
+        raise RuntimeError(
+            f'APP_DB_BACKEND must be "sqlite" or "turso", not {db_backend!r}.'
+        )
+
+    app.config.update(
+        SECRET_KEY=secret,
+        SQLALCHEMY_DATABASE_URI=database_uri,
+        # Separate SQLite file for the conversation-tracking modules (Tasker /
+        # Payment Promises / Client Follow Up) — physically isolated from all
+        # other data; carried inside every backup artifact.  With
+        # APP_DB_BACKEND=turso both binds point at the one remote database.
+        SQLALCHEMY_BINDS={"tracking": tracking_uri},
+        TRACKING_DB_PATH=tracking_db_path,
+        AMS_SCHEMA_VERSION=app_schema_version,
+        APP_DB_PATH=db_path,
+        AMS_V44_SCHEMA_PATH=str(root / "v44" / "SCHEMA_v4_4.sql"),
+        SQLALCHEMY_TRACK_MODIFICATIONS=False,
+        SQLALCHEMY_ENGINE_OPTIONS=engine_options,
         SQLITE_JOURNAL_MODE=journal_mode,
         AMS_RUNTIME_DB_CREATED=bool(runtime_status.created),
         DB_HEALTH_SNAPSHOT_PATH=str(snapshot_path),
@@ -438,11 +472,29 @@ def create_app(test_config: dict | None = None) -> Flask:
         # A failure here is fatal: continuing could expose a partially updated
         # schema to users and corrupt/report inconsistent business data.
         try:
-            from app.services.auto_migrate import (
-                run_sql_migrations as _run_auto_migrations,
-            )
+            if db_backend == "turso":
+                # auto_migrate opens the LOCAL SQLite file with sqlite3; with the
+                # app on Turso that file stays empty, so there is nothing to open
+                # there.  The copy in Turso already carries this deployment's
+                # schema (and the one numbered file newer than the backup only
+                # drops duplicate indexes).  Applying numbered migrations to the
+                # remote database belongs with the M2 trial (KI-028).
+                app.config["AMS_MIGRATION_REPORT"] = {
+                    "applied": 0,
+                    "skipped": 0,
+                    "files": 0,
+                    "dir": "n/a (APP_DB_BACKEND=turso)",
+                    "version": None,
+                    "history_count": 0,
+                    "changed": False,
+                    "note": "numbered migrations are not applied to Turso yet (KI-028)",
+                }
+            else:
+                from app.services.auto_migrate import (
+                    run_sql_migrations as _run_auto_migrations,
+                )
 
-            app.config["AMS_MIGRATION_REPORT"] = _run_auto_migrations()
+                app.config["AMS_MIGRATION_REPORT"] = _run_auto_migrations()
         except Exception as exc:
             logging.getLogger(__name__).critical(
                 "Automatic schema migration failed; refusing to serve requests "

@@ -1,6 +1,6 @@
 ---
 title: Requirements Traceability Matrix
-doc_version: 1.0.9
+doc_version: 1.0.10
 last_updated: 2026-12-24
 owner: UNVERIFIED
 status: living
@@ -60,6 +60,7 @@ features from [04_FEATURE_CATALOG](04_FEATURE_CATALOG.md).
 | FR-077 | F-135 | `tools/turso_import.py`, `blueprints/offline_sync/db.py` (`batch(setup=)`) | `test_offline_sync_import_tool`, `test_offline_sync_db` | Covered (first real run 2026-12-24: KI-023 - floats read as 15 digits; CHG-0026 the rows are the proof, CHG-0027 floats travel as text; fresh copy into a NEW database pending) |
 | FR-078 | F-134 | `routes/pages.py`, `static/{offline-queue,offline-kinds,offline-pages,pwa-boot}.js`, `static/sw.js`, `static/manifest.json`, `templates/offline_sync/*`, `templates/layout.html` | `test_offline_sync_pwa`, `test_offline_sync_js_contract`, `test_offline_sync_browser`, `tests/js/offline_{queue_engine,kinds,sw}.js` | Covered (99 deliberate breakages caught); not yet run on PythonAnywhere or a real iPhone |
 | FR-079 | F-136 | `tools/pa_where.py`, `tools/turso_peek.py` | `test_offline_sync_where_tool`, `test_offline_sync_peek_tool` | Covered on fake accounts and the fake Turso; pa_where ran on the owner's account 2026-12-24 (home gap fixed in CHG-0026); peek not yet run on real Turso (KI-027) |
+| FR-080 | F-137 | `app/__init__.py` (switch), `blueprints/offline_sync/turso_dialect.py`, `blueprints/offline_sync/db.py` (`Stream`) | `test_offline_sync_turso_dialect` (13 tests, incl. a full app boot) | Covered on the fake Turso; live trial on a copy is M2 (KI-028) |
 | NFR-013 | F-135 | `tools/turso_import.py` (read-only source, no deletes unless the owner passes `--reset` - which drops only this file's tables and views -, every row read back and compared, nothing printed) | `test_offline_sync_import_tool` | Covered (35 deliberate breakages caught) |
 | NFR-014 | F-134 | `static/offline-queue.js`, `static/sw.js`, `static/offline-kinds.js` | `tests/js/offline_queue_engine.js`, `tests/js/offline_sw.js`, `test_offline_sync_browser` | Covered |
 
@@ -78,3 +79,4 @@ No coverage % measured (no tooling).
 | 2026-12-22 | Added FR-077 and NFR-013 rows (copy an SQLite backup into Turso) | AI agent (Arena) | CHG-0022 |
 | 2026-12-22 | FR-072 covered; added FR-078 and NFR-014 rows (device side of the offline add-on) | AI agent (Arena) | CHG-0023 |
 | 2026-12-23 | Added FR-079 row (go-live helpers) | AI agent (Arena) | CHG-0024 |
+| 2026-12-24 | Added FR-080 row (APP_DB_BACKEND switch, the ORM over Turso) | AI agent (Arena) | CHG-0029 |
